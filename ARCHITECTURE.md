@@ -1,0 +1,24 @@
+# Prisma — Current Technical Architecture
+
+**Source baseline:** inspected `Prisma-0.1.8-Performance-Alpha.zip` (the release reported deployed). This describes current code, not planned features.
+
+## Runtime
+Node.js ES modules, Express 4, Socket.IO 4. `server.js` serves `public/`, exposes `GET /api/world` and `GET /healthz`, and owns the game simulation. `public/game.js` handles browser input, rendering, and display. `public/index.html` hosts the game. One server process is assumed.
+
+## World and physics
+The current world is one **256 × 256 tile** map, tile size **32 world units**, generated deterministically with seed `847291` only if no saved world exists. World data is stored in `world.json`. Tile types are 0–4; type 2 slows player movement to 45%; types 3 and 4 are blocked. The server checks four corners of a player collision box and resolves X and Y separately. Current collision and network smoothing are the original 0.1.7 behavior; later experimental movement branches were not incorporated.
+
+## Simulation and networking
+The server receives `join`, `input`, `castQ`, and `upgrade` Socket.IO events and broadcasts `state` at approximately **30 Hz**. The server simulates movement and projectile hits; the browser is not authoritative for damage or upgrades. Basic movement speed is 185 units/second. Projectile speed 650, range 510. PvP damage is supported; defeated players respawn at town. Training dummies award 15 gold to the killer and respawn after approximately 2.5 seconds. No PvP gold reward is implemented.
+
+## Current character progression
+Browser local storage holds a random token that acts as character identity. The server stores gold and damage/health/cooldown upgrade levels in `characters.json`. Base damage 10, HP 100, cooldown 1500 ms. Shop costs scale with levels; each category caps at 18 upgrades. This is **not secure account authentication** and can be impersonated if a token is obtained.
+
+## Persistence
+`PRISMA_DATA_DIR` sets the save directory; otherwise `data/prisma/` under the project root. Files are `world.json` and `characters.json`. Character writes use a temporary file and rename; world creation writes once. The current game **does not yet provide player-driven world editing or multi-map persistence**. JSON files are not appropriate for multiple independent server writers without coordination.
+
+## Rendering
+Version 0.1.8 caches static terrain in **16 × 16 tile offscreen chunks**, retaining up to **48 cached chunks**. It displays FPS, draw time, zoom, and visible chunk counts. Dynamic entities still render each frame. Local testing reported 60 FPS at normal and maximum zoom on the same device/browser that previously slowed down; optimized multiplayer and long-session performance remain to be formally benchmarked.
+
+## Security and scale limitations
+No passwords, sessions, role-based access, anti-abuse rate limits, database, server-side edit authorization, or multi-instance persistence coordination yet. Never treat the browser token as an account credential. These limitations must be addressed before wider public access or creative editing.

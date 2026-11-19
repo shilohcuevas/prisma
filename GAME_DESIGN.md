@@ -1,0 +1,31 @@
+# Prisma — Game Design Document
+
+**Status:** Design baseline, November 2026. A design decision does not mean the feature is implemented.
+
+## Vision
+Seafight-style competitive PvP progression first; later Minecraft-like gathering, crafting, construction, settlements, and player economy. The game should be enjoyable before sandbox complexity is added.
+
+## World
+One shared persistent world on one authoritative server initially. World generation occurs once; player and administrator changes should persist across sessions and restarts. The world should evolve through gameplay, not periodic wipes.
+
+### Connected maps (planned)
+Equal-sized maps connect in a Seafight-inspired grid. Initial expansion is **north only**: crossing the northern edge triggers a brief nostalgic loading transition into the next map; players can return south. No east/west expansion in the first iteration. Each map retains edits and state. Provide both a gameplay minimap and full-screen map, with approximately one terrain pixel per tile at native resolution, scaling for larger worlds.
+
+## Combat and progression
+The existing ranged projectile is treated as the first magic-like ability. **Planned ability mastery:** successful damage grants XP to the specific ability used; mastery thresholds grant points that players freely allocate to damage, cooldown, range, projectile speed, and potentially other attributes. Builds should meaningfully diverge. Caps, XP scaling, and respec rules are undecided. The current generic permanent shop upgrades are existing alpha mechanics, not the final progression model.
+
+## Wildlife
+**First planned NPC: Bunny.** Nonaggressive and idle until approached or attacked. Flees in short hops, then calms after a short pursuit; does not flee indefinitely. Drops and XP rewards are undecided.
+
+## Accounts and creator tools
+Planned permanent username/password accounts with server-side identity, persistent progression, and administrator-granted/revocable creative permissions. Creative editing is **not a character mode**: it is a free-camera top-down map editor supporting single-tile edits, drag painting, rectangle fill, and erasing. Undo/redo, edit history, and recovery safeguards should follow. Changes are visible to connected players and permanently saved.
+
+## Regional rules (long-term concept)
+- **Sanctuary:** safe social/shop space; no PvP or unauthorized destruction.
+- **Frontier:** PvP and contested resources; conditional property protection.
+- **Wildlands:** high-value resources, raiding, and territorial conflict, with safeguards against unreasonable offline destruction to be designed.
+
+**Land claims are deferred.** A gold-funded physical claim structure is a tentative idea, not a finalized rule.
+
+## Design priorities
+Performance and secure persistence first; then tools that enable the team to create content; then progression and wildlife; then broader sandbox systems. Avoid adding mechanics merely because they are possible.
