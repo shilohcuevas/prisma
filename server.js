@@ -1,4 +1,7 @@
 import express from 'express';
+import {randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual, createHash} from 'node:crypto';
+import {promisify} from 'node:util';
+const scrypt=promisify(scryptCallback);
 import http from 'node:http';
 import { Server } from 'socket.io';
 import fs from 'node:fs';
@@ -13,6 +16,50 @@ const SIZE = 256;
 const SEED = 847291;
 const dataDir = process.env.PRISMA_DATA_DIR || path.join(root, 'data', 'prisma');
 const file = path.join(dataDir, 'world.json');
+const accountsFile=path.join(dataDir,'accounts.json');
+const sessionsFile=path.join(dataDir,'sessions.json');
+const SESSION_MS=7*24*60*60*1000;
+const COOKIE='prisma_session';
+const secureCookies=process.env.NODE_ENV==='production';
+function loadJson(filename,fallback){try{return JSON.parse(fs.readFileSync(filename,'utf8'));}catch(e){if(e.code!=='ENOENT')throw e;return fallback;}}
+function saveJson(filename,value){fs.mkdirSync(dataDir,{recursive:true});const tmp=filename+'.tmp';fs.writeFileSync(tmp,JSON.stringify(value,null,2),{mode:0o600});fs.renameSync(tmp,filename);}
+let accounts=loadJson(accountsFile,{});
+let sessions=loadJson(sessionsFile,{});
+const usernameOk=u=>typeof u==='string'&&/^[a-zA-Z0-9_]{3,20}$/.test(u);
+const passwordOk=p=>typeof p==='string'&&p.length>=10&&p.length<=128;
+const normalized=u=>u.toLowerCase();
+const uniqueName=(name,except)=>!Object.values(accounts).some(a=>a.id!==except&&normalized(a.username)===normalized(name));
+const digest=t=>createHash('sha256').update(t).digest('hex');
+async function hashPassword(password){const salt=randomBytes(16).toString('hex');const key=await scrypt(password,salt,64);return salt+':'+key.toString('hex');}
+async function checkPassword(password,stored){try{const [salt,hex]=stored.split(':');const expected=Buffer.from(hex,'hex');if(expected.length!==64)return false;const actual=await scrypt(password,salt,64);return timingSafeEqual(expected,actual);}catch{return false;}}
+function parseCookie(header){const item=(header||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(COOKIE+'='));return item?item.slice(COOKIE.length+1):null;}
+function sessionAccount(req){const token=parseCookie(req.headers.cookie);if(!token)return null;const record=sessions[digest(token)];if(!record||record.expires<=Date.now())return null;return accounts[record.accountId]||null;}
+function cookie(token,maxAge){return `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${secureCookies?'; Secure':''}`;}
+function makeSession(res,id){const token=randomBytes(32).toString('hex');sessions[digest(token)]={accountId:id,expires:Date.now()+SESSION_MS};saveJson(sessionsFile,sessions);res.setHeader('Set-Cookie',cookie(token,SESSION_MS/1000));}
+function publicAccount(a){return {id:a.id,username:a.username,role:a.role};}
+const attemptLog=new Map();
+function rateLimit(req,res,next){const ip=req.ip||req.socket.remoteAddress||'unknown';const now=Date.now();const v=attemptLog.get(ip)||{start:now,count:0};if(now-v.start>15*60*1000){v.start=now;v.count=0;}v.count++;attemptLog.set(ip,v);if(v.count>30)return res.status(429).json({error:'Too many attempts. Try again later.'});next();}
+setInterval(()=>{const now=Date.now();let changed=false;for(const [key,value] of Object.entries(sessions)){if(value.expires<=now){delete sessions[key];changed=true;}}if(changed)saveJson(sessionsFile,sessions);for(const [ip,v] of attemptLog)if(now-v.start>15*60*1000)attemptLog.delete(ip);},60*60*1000).unref();
+app.use(express.json({limit:'4kb'}));
+function sameOrigin(req,res,next){const origin=req.get('origin');if(origin){try{if(new URL(origin).host!==req.get('host'))return res.status(403).json({error:'Invalid origin'});}catch{return res.status(403).json({error:'Invalid origin'});}}else if(req.get('sec-fetch-site')==='cross-site')return res.status(403).json({error:'Invalid request'});next();}
+app.post('/api/register',sameOrigin,rateLimit,async(req,res)=>{try{const {username,password}=req.body||{};if(!usernameOk(username))return res.status(400).json({error:'Username must be 3–20 letters, numbers or underscores.'});if(!passwordOk(password))return res.status(400).json({error:'Password must be 10–128 characters.'});if(!uniqueName(username))return res.status(409).json({error:'Username already taken.'});const id=randomUUID();const passwordHash=await hashPassword(password);if(!uniqueName(username))return res.status(409).json({error:'Username already taken.'});const role='player';accounts[id]={id,username,passwordHash,role};saveJson(accountsFile,accounts);makeSession(res,id);res.json({account:publicAccount(accounts[id])});}catch(e){console.error('Registration error',e);res.status(500).json({error:'Registration failed.'});}});
+app.post('/api/login',sameOrigin,rateLimit,async(req,res)=>{const {username,password}=req.body||{};if(!usernameOk(username)||typeof password!=='string'||password.length>128)return res.status(401).json({error:'Invalid username or password.'});const account=Object.values(accounts).find(a=>normalized(a.username)===normalized(username));if(!account||!await checkPassword(password,account.passwordHash))return res.status(401).json({error:'Invalid username or password.'});makeSession(res,account.id);res.json({account:publicAccount(account)});});
+app.get('/api/me',(req,res)=>{const a=sessionAccount(req);if(!a)return res.status(401).json({error:'Not signed in.'});res.json({account:publicAccount(a)});});
+app.post('/api/logout',sameOrigin,(req,res)=>{const token=parseCookie(req.headers.cookie);if(token){delete sessions[digest(token)];saveJson(sessionsFile,sessions);}res.setHeader('Set-Cookie',cookie('',0));res.json({ok:true});});
+app.post('/api/username',sameOrigin,rateLimit,(req,res)=>{const a=sessionAccount(req);if(!a)return res.status(401).json({error:'Not signed in.'});const username=req.body?.username;if(!usernameOk(username))return res.status(400).json({error:'Username must be 3–20 letters, numbers or underscores.'});if(!uniqueName(username,a.id))return res.status(409).json({error:'Username already taken.'});a.username=username;saveJson(accountsFile,accounts);for(const player of players.values())if(player.accountId===a.id)player.username=username;res.json({account:publicAccount(a)});});
+// Administrative roles are enforced on the server, never by the browser.
+function requireAdmin(req,res,next){const account=sessionAccount(req);if(!account)return res.status(401).json({error:'Not signed in.'});if(account.role!=='admin')return res.status(403).json({error:'Administrator access required.'});req.adminAccount=account;next();}
+app.get('/api/admin/accounts',requireAdmin,(_req,res)=>{const onlineIds=new Set(Array.from(players.values(),p=>p.accountId));res.setHeader('Cache-Control','no-store');res.json({accounts:Object.values(accounts).map(a=>({...publicAccount(a),online:onlineIds.has(a.id)})).sort((a,b)=>a.username.localeCompare(b.username))});});
+app.post('/api/admin/role',sameOrigin,rateLimit,requireAdmin,(req,res)=>{
+ const {accountId,role}=req.body||{};
+ if(typeof accountId!=='string'||!['player','editor'].includes(role))return res.status(400).json({error:'Invalid account or role.'});
+ const target=accounts[accountId];
+ if(!target)return res.status(404).json({error:'Account not found.'});
+ if(target.role==='admin')return res.status(403).json({error:'Administrator roles cannot be changed here.'});
+ target.role=role;
+ saveJson(accountsFile,accounts);
+ res.json({account:publicAccount(target)});
+});
 const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
 function hash(x,y,seed=SEED) {let n=Math.imul(x,374761393)+Math.imul(y,668265263)+Math.imul(seed,1442695041); n=Math.imul(n^(n>>>13),1274126177); return ((n^(n>>>16))>>>0)/4294967295;}
 function smooth(t){return t*t*(3-2*t)}
@@ -23,9 +70,9 @@ if(fs.existsSync(file)){world=JSON.parse(fs.readFileSync(file,'utf8'));console.l
 else{world=generate();fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,JSON.stringify(world));console.log('Generated world once and saved it');}
 app.use(express.static(path.join(root,'public')));
 app.get('/api/world',(req,res)=>res.json(world));
-app.get('/healthz', (_req,res)=>res.json({status:'ok',game:'prisma',version:'0.1.7'}));
+app.get('/healthz', (_req,res)=>res.json({status:'ok',game:'prisma',version:'0.2.0'}));
 const players = new Map();
-const charactersFile=path.join(dataDir,'characters.json');
+const charactersFile=path.join(dataDir,'characters-v2.json');
 let characters={};
 try { characters=JSON.parse(fs.readFileSync(charactersFile,'utf8')); } catch(e) { if(e.code!=='ENOENT') console.warn('Character save unreadable:',e.message); }
 const defaultCharacter=()=>({gold:0,damageLevel:0,healthLevel:0,speedLevel:0});
@@ -52,25 +99,26 @@ const TILE=32;
 function blocked(x,y){const tx=Math.floor(x/TILE),ty=Math.floor(y/TILE);return tx<0||ty<0||tx>=SIZE||ty>=SIZE||[3,4].includes(world.tiles[ty][tx]);}
 function validPosition(x,y){const r=10;return !blocked(x-r,y-r)&&!blocked(x+r,y-r)&&!blocked(x-r,y+r)&&!blocked(x+r,y+r);}
 function moveAxis(p,axis,delta){const next=clamp(p[axis]+delta,12,SIZE*TILE-12);const x=axis==='x'?next:p.x,y=axis==='y'?next:p.y;if(validPosition(x,y))p[axis]=next;}
+io.use((socket,next)=>{const account=sessionAccount(socket.request);if(!account)return next(new Error('Please sign in.'));socket.data.accountId=account.id;next();});
 io.on('connection',socket=>{
  let p=null;
- socket.on('join',v=>{
+ socket.on('join',()=>{
   if(p)return;
-  const token=typeof v?.token==='string'&&/^[a-f0-9]{32,128}$/i.test(v.token)?v.token:null;
-  if(!token){socket.emit('notice','Invalid character ID. Refresh the page.');return;}
-  // Only one active connection per character, avoiding concurrent edits to one save.
-  for(const other of players.values())if(other.token===token){socket.emit('notice','Character already online in another tab.');return;}
-  const saved=characters[token]||defaultCharacter();
+  const account=accounts[socket.data.accountId];
+  if(!account){socket.disconnect(true);return;}
+  const accountId=account.id;
+  for(const other of players.values())if(other.accountId===accountId){socket.emit('notice','Account already online in another tab.');socket.disconnect(true);return;}
+  const saved=characters[accountId]||defaultCharacter();
   const character={...defaultCharacter(),...saved};
   for(const k of ['gold','damageLevel','healthLevel','speedLevel']){
    if(!Number.isSafeInteger(character[k])||character[k]<0)character[k]=0;
   }
   const st=stats(character);
-  p={id:socket.id,token,character,x:SPAWN_X,y:SPAWN_Y,angle:0,color:`hsl(${Math.floor(Math.random()*360)} 75% 58%)`,hp:st.maxHp,lastShot:0,input:{x:0,y:0}};
+  p={id:socket.id,accountId,username:account.username,character,x:SPAWN_X,y:SPAWN_Y,angle:0,color:`hsl(${Math.floor(Math.random()*360)} 75% 58%)`,hp:st.maxHp,lastShot:0,input:{x:0,y:0}};
   players.set(socket.id,p);
-  characters[token]=character;
+  characters[accountId]=character;
   saveCharacters();
-  socket.emit('welcome',{id:socket.id,character:publicCharacter(p)});
+  socket.emit('welcome',{id:socket.id,character:publicCharacter(p),account:publicAccount(account)});
  });
  socket.on('input',v=>{if(!p||!v||typeof v!=='object')return;const x=Number(v.x),y=Number(v.y),a=Number(v.angle);if(!Number.isFinite(x)||!Number.isFinite(y)||!Number.isFinite(a))return;p.input={x:clamp(x,-1,1),y:clamp(y,-1,1)};p.angle=a;});
  socket.on('castQ',v=>{
@@ -110,5 +158,5 @@ let previous=Date.now();setInterval(()=>{const now=Date.now(),dt=Math.min((now-p
  }
  if(hit||a.distance>=Q_RANGE)projectiles.splice(i,1);
 }
-io.emit('state',{players:Array.from(players.values(),({id,x,y,angle,color,hp,character})=>({id,x,y,angle,color,hp,maxHp:stats(character).maxHp})),projectiles,dummies,combatEvents:combatEvents.splice(0)});},1000/30);
-const PORT=Number(process.env.PORT)||3000;server.listen(PORT,'0.0.0.0',()=>console.log(`Prisma 0.1.7 listening on port ${PORT}; save directory: ${dataDir}`));
+io.emit('state',{players:Array.from(players.values(),({id,username,x,y,angle,color,hp,character})=>({id,username,x,y,angle,color,hp,maxHp:stats(character).maxHp})),projectiles,dummies,combatEvents:combatEvents.splice(0)});},1000/30);
+const PORT=Number(process.env.PORT)||3000;server.listen(PORT,'0.0.0.0',()=>console.log(`Prisma 0.2.0 listening on port ${PORT}; save directory: ${dataDir}`));
