@@ -29,10 +29,13 @@ Proposed improvements: larger brushes (3 × 3 and 5 × 5), undo, detached editor
 ## NPC loot and economy
 **Status: Deferred.** NPC defeats award General Mastery rather than gold. Later, occasional item drops may be collected and sold for gold; gold is reserved for economic activities. Inventory, drop rates, sale prices and merchants are not required for Stage 6A.
 
+## Wildlife refinements
+Stage 7 uses movable circular spawn anchors rather than rectangular habitats. The core anchor system is active Stage 7 scope, not deferred. Optional refinements include distance-weighted threat centers, fatigue, return-to-habitat behavior, additional species and more elaborate spawn rules. See GAME_DESIGN.md for approved direction and unresolved decisions.
+
 ## Development checkpoint
 - Stages 1–4 functionally complete in local testing; Stage 4 passed all eight reported tests.
 - Branch: `feature/accounts`; confirmed world map commit: `a2459e1`.
-- GitHub now contains the world map commit and subsequent package metadata cleanup (pre-documentation branch tip `46f0aa6`); local unpushed changes remain unknown.
+- GitHub now contains the world map commit and subsequent package metadata cleanup (pre-documentation branch tip `46f0aa6`); developer reported synchronizing after commit 355a15e; subsequent documentation commits require another pull. Local unpushed changes remain unknown.
 - Production security review and deployment remain outstanding.
 - Remaining non-deferred roadmap items: Stage 6 Ability Mastery & Progression; Stage 7 Wildlife & NPC Behavior; Stage 8 GUI Redesign.
 - Next active milestone: Stage 6 — hybrid mastery and character progression, beginning with 6A. Diminishing returns approved; exact balancing remains open.
