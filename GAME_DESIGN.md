@@ -1,6 +1,6 @@
 # Prisma — Game Design Document
 
-**Status:** Design baseline, November 2026. A design decision does not mean the feature is implemented.
+**Status:** Design baseline, updated December 9, 2026. A design decision does not mean the feature is implemented.
 
 ## Vision
 Seafight-style competitive PvP progression first; later Minecraft-like gathering, crafting, construction, settlements, and player economy. The game should be enjoyable before sandbox complexity is added.
@@ -12,10 +12,17 @@ One shared persistent world on one authoritative server initially. World generat
 Equal-sized maps connect in a Seafight-inspired grid. Initial expansion is **north only**: crossing the northern edge triggers a brief nostalgic loading transition into the next map; players can return south. No east/west expansion in the first iteration. Each map retains edits and state. Provide both a gameplay minimap and full-screen map, with approximately one terrain pixel per tile at native resolution, scaling for larger worlds.
 
 ## Combat and progression
-The existing ranged projectile is treated as the first magic-like ability. **Planned ability mastery:** successful damage grants XP to the specific ability used; mastery thresholds grant points that players freely allocate to damage, cooldown, range, projectile speed, and potentially other attributes. Builds should meaningfully diverge. Caps, XP scaling, and respec rules are undecided. The current generic permanent shop upgrades are existing alpha mechanics, not the final progression model.
+Classless combat inspired by League of Legends ability combinations and persistent PvP progression. The existing ranged projectile is the first magic-like ability. Players may eventually learn every ability, but initially equip at most three (left click, right click, left Shift). Unequipping retains proficiency; swapping is restricted to safe or designated locations. Ability discovery is a gameplay achievement; acquisition and respec rules remain undecided.
+
+### Hybrid mastery (approved)
+- General Mastery: earned from NPC defeats, freely allocated to character-wide attributes such as health, stamina, mana capacity and mana regeneration as those systems become available.
+- Ability Mastery: earned through effective use of the specific ability; thresholds grant points freely allocated to applicable attributes such as damage, cooldown, range and projectile speed. Offensive abilities reward valid damage; healing, defense, mobility, control and summons need appropriate effective-use rules rather than rewarding empty casts.
+- Diminishing returns: long-term investment should remain rewarding without overwhelming skill-based PvP. Exact curves, costs, power gains and caps/soft ceilings remain to be designed and tested.
+- Gold: economic currency, not direct NPC kill rewards or mastery spending. Occasional NPC item drops and selling items for gold are deferred.
+- Existing generic shop upgrades are alpha mechanics. Preserve earned upgrades; legacy gold conversion, upgrade access and transitional stat mapping require confirmation before implementation.
 
 ## Wildlife
-**First planned NPC: Bunny.** Nonaggressive and idle until approached or attacked. Flees in short hops, then calms after a short pursuit; does not flee indefinitely. Drops and XP rewards are undecided.
+**First planned NPC: Bunny.** Nonaggressive and idle until approached or attacked. Flees in short hops, then calms after a short pursuit; does not flee indefinitely. NPC defeats award General Mastery; exact reward amounts and future item drops are undecided.
 
 ## Accounts and creator tools
 Planned permanent username/password accounts with server-side identity, persistent progression, and administrator-granted/revocable creative permissions. Creative editing is **not a character mode**: it is a free-camera top-down map editor supporting single-tile edits, drag painting, rectangle fill, and erasing. Undo/redo, edit history, and recovery safeguards should follow. Changes are visible to connected players and permanently saved.
