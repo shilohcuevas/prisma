@@ -46,12 +46,14 @@
 - [ ] North/south boundary transitions with brief loading screen
 - [ ] Test transition, save, and multiplayer correctness
 
-## Stage 6 — Mastery and character progression
-**Status:** Selected next gameplay priority. Developer decision: NPC kills award mastery instead of gold; mastery is distributed among upgrades. Gold is reserved for economic uses. Occasional NPC item drops and sale of items for gold are future work, not required for this milestone.
-- [ ] Replace gold-based NPC rewards and upgrade spending with mastery, keeping gold separate
-- [ ] Confirm mastery scope (shared pool versus ability-specific progression), existing balance handling, upgrade access and initial balancing before implementation
-- [ ] Preserve existing earned upgrades; test persistence, multiplayer and exploit resistance
-- [ ] Future: occasional NPC item drops and sale for gold (deferred)
+## Stage 6 — Hybrid mastery and character progression
+**Status:** Selected; design direction approved December 9, 2026. General Mastery from NPC defeats improves character-wide attributes; individual Ability Mastery from effective use improves that ability. Progression uses diminishing returns. Gold is reserved for economic activities.
+- [ ] 6A: Replace NPC gold rewards with General Mastery; separate gold and preserve earned upgrades. Confirm legacy balance handling, upgrade access and transitional stat mapping.
+- [ ] 6B: Reusable ability framework; three equipped slots initially (left click, right click, left Shift).
+- [ ] 6C: Individual Ability Mastery, freely allocated upgrades, diminishing returns; validate effective-use rewards and anti-exploit rules.
+- [ ] 6D: Learn abilities, retain proficiency when unequipped, swap at safe/designated locations; no predetermined learned-ability limit.
+- [ ] Confirm numerical curves, caps/soft ceilings, acquisition and respec rules; test persistence, multiplayer and performance.
+- [ ] Future: occasional NPC item drops and sale for gold, mana/stamina systems and expanded ability library.
 
 ## Stage 7 — Bunny wildlife
 - [ ] Idle, flee on approach/attack, short hops, recovery
@@ -71,7 +73,7 @@ Crafting, farming, housing, guilds, land claims, siege/raiding, player economy, 
 - At the start of a development session, read this roadmap and [development backlog](PRISMA_DEVELOPMENT_BACKLOG.md), verify the branch and latest commit, and inspect relevant code before proposing changes.
 - Local uncommitted or unpushed changes, test results and Render runtime data are not visible through GitHub; confirm these with the developer as needed.
 - Record decisions and test results in the relevant documentation; distinguish reported local tests from production verification. Do not deploy, merge to main, or modify persistent data without explicit approval.
-- Production security review and deployment remain outstanding. Stages 6–8 are the remaining non-deferred milestones; select the next milestone with the developer.
+- Production security review and deployment remain outstanding. Stage 6 is the selected gameplay milestone; Stages 7–8 remain available afterward.
 
 ## Release gate for every feature
 Local behavior correct; no regressions to movement/combat/saves; FPS measured at maximum zoom; multiplayer smoke test; backup and rollback available; documentation and changelog updated.
