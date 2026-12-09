@@ -46,11 +46,12 @@
 - [ ] North/south boundary transitions with brief loading screen
 - [ ] Test transition, save, and multiplayer correctness
 
-## Stage 6 — Ability mastery
-**Status:** Available for selection; next active milestone not yet chosen.
-- [ ] Per-ability XP from valid damage
-- [ ] Mastery points allocated freely to ability attributes
-- [ ] Upgrade UI, balance limits, persistence, exploit tests
+## Stage 6 — Mastery and character progression
+**Status:** Selected next gameplay priority. Developer decision: NPC kills award mastery instead of gold; mastery is distributed among upgrades. Gold is reserved for economic uses. Occasional NPC item drops and sale of items for gold are future work, not required for this milestone.
+- [ ] Replace gold-based NPC rewards and upgrade spending with mastery, keeping gold separate
+- [ ] Confirm mastery scope (shared pool versus ability-specific progression), existing balance handling, upgrade access and initial balancing before implementation
+- [ ] Preserve existing earned upgrades; test persistence, multiplayer and exploit resistance
+- [ ] Future: occasional NPC item drops and sale for gold (deferred)
 
 ## Stage 7 — Bunny wildlife
 - [ ] Idle, flee on approach/attack, short hops, recovery
