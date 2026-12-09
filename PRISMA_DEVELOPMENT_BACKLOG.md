@@ -1,6 +1,6 @@
 # Prisma — Development Backlog
 
-Last updated: December 8, 2026
+Last updated: December 9, 2026
 
 ## Purpose
 A shared record of deferred features. Deferred does not mean cancelled. Revisit items when gameplay or technical needs justify them, rather than automatically following stage numbers.
@@ -26,13 +26,16 @@ More territory is needed for resource distribution, wildlife, PvP, exploration, 
 
 Proposed improvements: larger brushes (3 × 3 and 5 × 5), undo, detached editor camera. Revisit when building larger areas becomes cumbersome. Exact controls and camera behavior remain undecided.
 
+## NPC loot and economy
+**Status: Deferred.** NPC defeats award General Mastery rather than gold. Later, occasional item drops may be collected and sold for gold; gold is reserved for economic activities. Inventory, drop rates, sale prices and merchants are not required for Stage 6A.
+
 ## Development checkpoint
 - Stages 1–4 functionally complete in local testing; Stage 4 passed all eight reported tests.
 - Branch: `feature/accounts`; confirmed world map commit: `a2459e1`.
 - GitHub now contains the world map commit and subsequent package metadata cleanup (pre-documentation branch tip `46f0aa6`); local unpushed changes remain unknown.
 - Production security review and deployment remain outstanding.
 - Remaining non-deferred roadmap items: Stage 6 Ability Mastery & Progression; Stage 7 Wildlife & NPC Behavior; Stage 8 GUI Redesign.
-- Next active milestone: not yet selected.
+- Next active milestone: Stage 6 — hybrid mastery and character progression, beginning with 6A. Diminishing returns approved; exact balancing remains open.
 
 ## Maintenance rule
 When a feature is postponed, add its status, intended behavior, unresolved decisions and reason to revisit. When resuming, review current source code and roadmap before implementation. Keep this file current and reconcile it with the repository ROADMAP.md when practical.
