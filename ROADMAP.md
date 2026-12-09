@@ -55,10 +55,12 @@
 - [ ] Confirm numerical curves, caps/soft ceilings, acquisition and respec rules; test persistence, multiplayer and performance.
 - [ ] Future: occasional NPC item drops and sale for gold, mana/stamina systems and expanded ability library.
 
-## Stage 7 — Bunny wildlife
-- [ ] Idle, flee on approach/attack, short hops, recovery
-- [ ] Server-authoritative movement, obstacle avoidance, rewards
-- [ ] Test against multiplayer and ability mastery
+## Stage 7 — Bunny wildlife and spawn anchors
+**Status:** Design direction approved; implementation follows Stage 6.
+- [ ] 7A: Reusable server-authoritative NPC lifecycle, bunny idle/alert/hop behavior, randomized 90-degree escape cone away from nearby player centroid, terrain collision and multiplayer synchronization.
+- [ ] 7B: Persistent tile-aligned spawn anchors with circular randomized valid spawn positions, configurable species/radius/population/respawn, authorized editor-only markers and place/move/delete controls; preserve underlying terrain.
+- [ ] 7C: Integrate General Mastery kill rewards and effective-use Ability Mastery; verify population accounting, respawn, permissions, persistence, collision and multiplayer performance.
+- [ ] Confirm test parameters, movement boundary/return behavior and existing NPC handling when anchors move or are deleted. See GAME_DESIGN.md.
 
 ## Stage 8 — GUI consistency
 - [ ] Visual language and menu hierarchy
