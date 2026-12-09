@@ -22,7 +22,9 @@ Classless combat inspired by League of Legends ability combinations and persiste
 - Existing generic shop upgrades are alpha mechanics. Preserve earned upgrades; legacy gold conversion, upgrade access and transitional stat mapping require confirmation before implementation.
 
 ## Wildlife
-**First planned NPC: Bunny.** Nonaggressive and idle until approached or attacked. Flees in short hops, then calms after a short pursuit; does not flee indefinitely. NPC defeats award General Mastery; exact reward amounts and future item drops are undecided.
+**First planned NPC: Bunny.** Nonaggressive; stationary unless a player is within awareness range. Developer direction: approximately 20 tiles of awareness, randomized nearby hops approximately once per second, quick sliding movement resembling a hop, and a 90-degree escape cone directed away from nearby players. With multiple players, use their average position as the threat center. Exact hop distance, timing, collision fallback, weighting and fatigue rules remain to be tested or agreed.
+
+**Habitat spawning (approved December 9, 2026):** designate persistent regional habitats through creator tools, each maintaining a population of its NPC type with randomized valid spawn positions. Habitats should be large enough to support recognizable hunting grounds that players can describe geographically (for example, bunnies in the northeastern part of the map). Population, habitat dimensions, respawn delay, boundary behavior and spawn proximity rules are tuning/design decisions, not finalized. NPC defeats award General Mastery; effective ability use awards Ability Mastery. No direct gold reward; item drops deferred.
 
 ## Accounts and creator tools
 Planned permanent username/password accounts with server-side identity, persistent progression, and administrator-granted/revocable creative permissions. Creative editing is **not a character mode**: it is a free-camera top-down map editor supporting single-tile edits, drag painting, rectangle fill, and erasing. Undo/redo, edit history, and recovery safeguards should follow. Changes are visible to connected players and permanently saved.
