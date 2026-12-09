@@ -71,6 +71,11 @@ else{world=generate();fs.mkdirSync(path.dirname(file),{recursive:true});fs.write
 app.use(express.static(path.join(root,'public')));
 app.get('/api/world',(req,res)=>res.json(world));
 app.get('/healthz', (_req,res)=>res.json({status:'ok',game:'prisma',version:'0.2.0'}));
+// World edits are authoritative, permission-checked, and persisted on disk.
+let worldSaveTimer=null;
+function queueWorldSave(){if(worldSaveTimer!==null)return;worldSaveTimer=setTimeout(()=>{worldSaveTimer=null;saveJson(file,world);},350);}
+process.on('SIGINT',()=>{if(worldSaveTimer!==null)saveJson(file,world);process.exit(0);});
+process.on('SIGTERM',()=>{if(worldSaveTimer!==null)saveJson(file,world);process.exit(0);});
 const players = new Map();
 const charactersFile=path.join(dataDir,'characters-v2.json');
 let characters={};
@@ -102,6 +107,7 @@ function moveAxis(p,axis,delta){const next=clamp(p[axis]+delta,12,SIZE*TILE-12);
 io.use((socket,next)=>{const account=sessionAccount(socket.request);if(!account)return next(new Error('Please sign in.'));socket.data.accountId=account.id;next();});
 io.on('connection',socket=>{
  let p=null;
+ let lastEdit=0;
  socket.on('join',()=>{
   if(p)return;
   const account=accounts[socket.data.accountId];
@@ -118,7 +124,20 @@ io.on('connection',socket=>{
   players.set(socket.id,p);
   characters[accountId]=character;
   saveCharacters();
-  socket.emit('welcome',{id:socket.id,character:publicCharacter(p),account:publicAccount(account)});
+  socket.emit('worldSnapshot',world);
+   socket.emit('welcome',{id:socket.id,character:publicCharacter(p),account:publicAccount(account)});
+ });
+ socket.on('editTile',v=>{
+  if(!p||!v||typeof v!=='object')return;
+  const account=accounts[p.accountId];
+  if(!account||!['admin','editor'].includes(account.role)){socket.emit('notice','Creative Editor permission required.');return;}
+  const {x,y,tile}=v;
+  if(!Number.isInteger(x)||!Number.isInteger(y)||!Number.isInteger(tile)||x<0||y<0||x>=SIZE||y>=SIZE||tile<0||tile>4)return;
+  const now=Date.now();if(now-lastEdit<65)return;lastEdit=now;
+  if(world.tiles[y][x]===tile)return;
+  world.tiles[y][x]=tile;
+  queueWorldSave();
+  io.emit('tileChanged',{x,y,tile});
  });
  socket.on('input',v=>{if(!p||!v||typeof v!=='object')return;const x=Number(v.x),y=Number(v.y),a=Number(v.angle);if(!Number.isFinite(x)||!Number.isFinite(y)||!Number.isFinite(a))return;p.input={x:clamp(x,-1,1),y:clamp(y,-1,1)};p.angle=a;});
  socket.on('castQ',v=>{
