@@ -17,14 +17,23 @@ Classless combat inspired by League of Legends ability combinations and persiste
 ### Hybrid mastery (approved)
 - General Mastery: earned from NPC defeats, freely allocated to character-wide attributes such as health, stamina, mana capacity and mana regeneration as those systems become available.
 - Ability Mastery: earned through effective use of the specific ability; thresholds grant points freely allocated to applicable attributes such as damage, cooldown, range and projectile speed. Offensive abilities reward valid damage; healing, defense, mobility, control and summons need appropriate effective-use rules rather than rewarding empty casts.
-- Diminishing returns: long-term investment should remain rewarding without overwhelming skill-based PvP. Exact curves, costs, power gains and caps/soft ceilings remain to be designed and tested.
+- Diminishing returns: long-term investment should remain rewarding without overwhelming skill-based PvP. Increasing upgrade costs combined with decreasing marginal power gains is the proposed approach; exact curves, costs, power gains and caps/soft ceilings remain to be designed and tested.
 - Gold: economic currency, not direct NPC kill rewards or mastery spending. Occasional NPC item drops and selling items for gold are deferred.
 - Existing generic shop upgrades are alpha mechanics. Preserve earned upgrades; legacy gold conversion, upgrade access and transitional stat mapping require confirmation before implementation.
 
 ## Wildlife
 **First planned NPC: Bunny.** Nonaggressive; stationary unless a player is within awareness range. Developer direction: approximately 20 tiles of awareness, randomized nearby hops approximately once per second, quick sliding movement resembling a hop, and a 90-degree escape cone directed away from nearby players. With multiple players, use their average position as the threat center. Exact hop distance, timing, collision fallback, weighting and fatigue rules remain to be tested or agreed.
 
-**Habitat spawning (approved December 9, 2026):** designate persistent regional habitats through creator tools, each maintaining a population of its NPC type with randomized valid spawn positions. Habitats should be large enough to support recognizable hunting grounds that players can describe geographically (for example, bunnies in the northeastern part of the map). Population, habitat dimensions, respawn delay, boundary behavior and spawn proximity rules are tuning/design decisions, not finalized. NPC defeats award General Mastery; effective ability use awards Ability Mastery. No direct gold reward; item drops deferred.
+### NPC spawn anchors (approved December 9, 2026)
+Replace rectangular habitat selection with movable, tile-aligned spawn anchors. An anchor appears as a special tile marker only to authorized creative/admin users in the editor; regular players see the original terrain. Store anchor metadata separately from terrain and send it only to authorized clients. Server-side permission checks govern placement, configuration, relocation and deletion. Persist anchor settings across restarts.
+- Each anchor specifies NPC species, center tile, circular spawn radius, target population and respawn delay. Randomize valid spawn positions throughout the circle; avoid blocked terrain and preferably avoid spawning directly beside players.
+- Habitats should be recognizable geographic hunting grounds. Multiple anchors may overlap and support different species.
+- Proposed movement rule: the circle limits spawning, not movement; NPCs retain anchor association outside the circle so population counts remain correct. Return-to-habitat behavior and handling existing NPCs on move/delete remain open.
+- Proposed first test settings (not final): 30 HP, 20-tile awareness, 90-degree cone, random 2–4 tile hops, 250 ms hop duration, roughly one-second cycle; anchor radius 25–30 tiles, population 15, respawn 15–30 seconds. Test terrain collision along the entire hop, retry blocked destinations, and handle coincident threat center or surrounded NPCs. Distance-weighted threat centers and fatigue are optional refinements.
+- NPC defeats award General Mastery; effective ability use awards Ability Mastery. No direct gold reward; item drops deferred.
+
+### Stage 6A transition questions
+Proposed but not approved: convert legacy gold balances 1:1 to General Mastery, permit mastery spending anywhere, and retain existing reward/cost values for initial transition tests. Confirm how existing damage/cooldown levels map into later ability-specific mastery without losing earned progression. Do not reset or modify persistent data without approval.
 
 ## Accounts and creator tools
 Planned permanent username/password accounts with server-side identity, persistent progression, and administrator-granted/revocable creative permissions. Creative editing is **not a character mode**: it is a free-camera top-down map editor supporting single-tile edits, drag painting, rectangle fill, and erasing. Undo/redo, edit history, and recovery safeguards should follow. Changes are visible to connected players and permanently saved.
