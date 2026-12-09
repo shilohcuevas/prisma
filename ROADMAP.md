@@ -10,7 +10,8 @@
 - [ ] Verified backup of Render persistent data
 - [ ] Tag deployed release
 
-## Stage 1 — Documentation and release discipline **(current)**
+## Stage 1 — Documentation and release discipline
+**Status:** Foundation documentation completed; release discipline follow-ups remain open.
 - [x] Draft README, design, architecture, roadmap, changelog, and operations notes
 - [ ] Review docs against deployed GitHub commit
 - [ ] Commit docs on a separate branch and merge after review
@@ -18,31 +19,35 @@
 - [ ] Verify backup and rollback drill
 
 ## Stage 2 — Permanent accounts and roles
-- [ ] Choose storage and migration strategy
-- [ ] Implement registration, login/logout, password hashing and sessions
-- [ ] Safely migrate browser-token characters where feasible
+**Status:** Functionally complete in reported local testing; production security review remains open.
+- [x] Choose storage and migration strategy (fresh account test; no legacy migration required)
+- [x] Implement permanent account authentication and persistent character progression (reported local testing)
+- Not required: legacy browser-token character migration was intentionally waived.
 - [ ] Add admin/editor roles with server-side permission checks
 - [ ] Test security and save recovery
 
 ## Stage 3 — Persistent world editor
+**Status:** Basic persistent terrain painting functionally complete in local testing; advanced tools deferred.
 - [ ] Define tile edit model, permissions and save strategy
-- [ ] Implement free-camera top-down editor
-- [ ] Single-tile paint, drag paint, rectangle fill, erase
-- [ ] Broadcast edits and persist across restart
-- [ ] Audit log, backups, undo/redo approach
+- [x] Basic single-tile and drag terrain painting with persistence (reported local testing)
+- [ ] Advanced editor tools: larger brushes, undo, detached camera (deferred; see backlog)
+- [ ] Review rectangle fill, erase, audit logging and backup requirements
 
 ## Stage 4 — Maps and navigation
-- [ ] Terrain minimap and full-screen map
+**Status:** Functionally complete in reported local testing; all eight reported tests passed. World map commit `a2459e1` is present on GitHub.
+- [x] Terrain minimap and full-screen map (reported local testing)
 - [ ] Efficient incremental map updates after edits
 - [ ] Display player location and current map
 
 ## Stage 5 — Northward expansion
+**Status:** Deferred until gameplay requires more territory; not the next mandatory milestone. See backlog.
 - [ ] Map identifiers and equal-sized persistent map storage
 - [ ] Add a map to the north
 - [ ] North/south boundary transitions with brief loading screen
 - [ ] Test transition, save, and multiplayer correctness
 
 ## Stage 6 — Ability mastery
+**Status:** Available for selection; next active milestone not yet chosen.
 - [ ] Per-ability XP from valid damage
 - [ ] Mastery points allocated freely to ability attributes
 - [ ] Upgrade UI, balance limits, persistence, exploit tests
@@ -59,6 +64,13 @@
 
 ## Deferred
 Crafting, farming, housing, guilds, land claims, siege/raiding, player economy, equipment, more abilities, east/west map expansion, regional server deployments.
+
+## Development workflow
+- GitHub is authoritative for committed code and finalized documentation; use `feature/accounts` for the current development checkpoint until a new branch is explicitly selected.
+- At the start of a development session, read this roadmap and [development backlog](PRISMA_DEVELOPMENT_BACKLOG.md), verify the branch and latest commit, and inspect relevant code before proposing changes.
+- Local uncommitted or unpushed changes, test results and Render runtime data are not visible through GitHub; confirm these with the developer as needed.
+- Record decisions and test results in the relevant documentation; distinguish reported local tests from production verification. Do not deploy, merge to main, or modify persistent data without explicit approval.
+- Production security review and deployment remain outstanding. Stages 6–8 are the remaining non-deferred milestones; select the next milestone with the developer.
 
 ## Release gate for every feature
 Local behavior correct; no regressions to movement/combat/saves; FPS measured at maximum zoom; multiplayer smoke test; backup and rollback available; documentation and changelog updated.
