@@ -94,8 +94,36 @@ let nextCombatEvent=1;
 function combatEvent(type,x,y,amount=0,target=''){combatEvents.push({id:nextCombatEvent++,type,x,y,amount,target});if(combatEvents.length>80)combatEvents.shift();}
 const dummies=[{id:'dummy-1',x:(SIZE/2+5.5)*32,y:(SIZE/2+0.5)*32,hp:100},{id:'dummy-2',x:(SIZE/2+3.5)*32,y:(SIZE/2+4.5)*32,hp:100}];
 let nextProjectile=1;
-const Q_SPEED=650;
-const Q_RANGE=510;
+const ABILITIES=Object.freeze({
+ magic_bolt:{name:'Magic Bolt',kind:'projectile',range:510,speed:650,color:'#2e9cb6',cooldown:c=>stats(c).cooldownMs,damage:c=>stats(c).damage},
+ cleave:{name:'Cleave',kind:'arc',range:80,halfAngle:Math.PI/3,color:'#b77b38',cooldown:()=>2200,damage:()=>18},
+ dash:{name:'Dash',kind:'dash',range:128,duration:180,color:'#398d72',cooldown:()=>4500}
+});
+const TEST_LOADOUT=['magic_bolt','cleave','dash'];
+function abilitySlots(p){return TEST_LOADOUT.map(id=>{const a=ABILITIES[id];return {id,name:a.name,color:a.color,cooldownMs:a.cooldown(p.character),remainingMs:Math.max(0,a.cooldown(p.character)-(Date.now()-(p.lastCast[id]??-Infinity)))};});}
+function damageTarget(owner,target,damage,isNpc){
+ if(target.hp<=0)return;
+ target.hp=Math.max(0,target.hp-damage);
+ combatEvent('hit',target.x,target.y,damage,target.id);
+ if(target.hp!==0)return;
+ combatEvent('death',target.x,target.y,0,target.id);
+ if(isNpc){
+  if(owner){owner.character.mastery+=DUMMY_MASTERY;saveCharacters();io.to(owner.id).emit('character',publicCharacter(owner));io.to(owner.id).emit('notice',`NPC defeated! +${DUMMY_MASTERY} General Mastery`);}
+  setTimeout(()=>{target.hp=100;},2500);
+ }else{target.hp=stats(target.character).maxHp;target.x=SPAWN_X;target.y=SPAWN_Y;target.dash=null;io.to(target.id).emit('notice','Defeated! Respawned in town.');}
+}
+function clearPath(x,y,tx,ty){const n=Math.max(1,Math.ceil(Math.hypot(tx-x,ty-y)/8));for(let i=1;i<=n;i++)if(blocked(x+(tx-x)*i/n,y+(ty-y)*i/n))return false;return true;}
+function executeAbility(p,id,angle){
+ const a=ABILITIES[id],vx=Math.cos(angle),vy=Math.sin(angle);
+ if(a.kind==='projectile'){projectiles.push({id:nextProjectile++,abilityId:id,owner:p.id,x:p.x+vx*20,y:p.y+vy*20,vx:vx*a.speed,vy:vy*a.speed,distance:0,damage:a.damage(p.character),range:a.range});}
+ else if(a.kind==='arc'){
+  combatEvents.push({id:nextCombatEvent++,type:'cleave',x:p.x,y:p.y,angle,range:a.range,halfAngle:a.halfAngle});
+  const inArc=t=>{const dx=t.x-p.x,dy=t.y-p.y,d=Math.hypot(dx,dy);return d<=a.range&&(d===0||(dx*vx+dy*vy)/d>=Math.cos(a.halfAngle))&&clearPath(p.x,p.y,t.x,t.y);};
+  for(const d of dummies)if(inArc(d))damageTarget(p,d,a.damage(p.character),true);
+  for(const other of players.values())if(other!==p&&inArc(other))damageTarget(p,other,a.damage(p.character),false);
+ }else if(a.kind==='dash'){p.dash={vx,vy,remaining:a.range,speed:a.range/(a.duration/1000)};}
+}
+function advanceDash(p,dt){const d=p.dash;if(!d)return false;const distance=Math.min(d.remaining,d.speed*dt),n=Math.max(1,Math.ceil(distance/4));for(let i=0;i<n;i++){const x=p.x+d.vx*distance/n,y=p.y+d.vy*distance/n;if(!validPosition(x,y)){p.dash=null;return true;}p.x=x;p.y=y;}d.remaining-=distance;if(d.remaining<=0.001)p.dash=null;return true;}
 
 const SPEED = 185;
 const TILE=32;
@@ -120,12 +148,12 @@ io.on('connection',socket=>{
   // Legacy records lack mastery. Persist both balances together to prevent repeat conversion.
   if(!Object.hasOwn(saved,'mastery')){character.mastery=character.gold;character.gold=0;}
   const st=stats(character);
-  p={id:socket.id,accountId,username:account.username,character,x:SPAWN_X,y:SPAWN_Y,angle:0,color:`hsl(${Math.floor(Math.random()*360)} 75% 58%)`,hp:st.maxHp,lastShot:0,input:{x:0,y:0}};
+  p={id:socket.id,accountId,username:account.username,character,x:SPAWN_X,y:SPAWN_Y,angle:0,color:`hsl(${Math.floor(Math.random()*360)} 75% 58%)`,hp:st.maxHp,lastCast:{},dash:null,input:{x:0,y:0}};
   characters[accountId]=character;
   saveCharacters();
   players.set(socket.id,p);
   socket.emit('worldSnapshot',world);
-   socket.emit('welcome',{id:socket.id,character:publicCharacter(p),account:publicAccount(account)});
+   socket.emit('welcome',{id:socket.id,character:publicCharacter(p),abilities:abilitySlots(p),account:publicAccount(account)});
  });
  socket.on('editTile',v=>{
   if(!p||!v||typeof v!=='object')return;
@@ -140,17 +168,14 @@ io.on('connection',socket=>{
   io.emit('tileChanged',{x,y,tile});
  });
  socket.on('input',v=>{if(!p||!v||typeof v!=='object')return;const x=Number(v.x),y=Number(v.y),a=Number(v.angle);if(!Number.isFinite(x)||!Number.isFinite(y)||!Number.isFinite(a))return;p.input={x:clamp(x,-1,1),y:clamp(y,-1,1)};p.angle=a;});
- socket.on('castQ',v=>{
-  if(!p||!v||typeof v!=='object')return;
-  const angle=Number(v.angle);
-  if(!Number.isFinite(angle)||Math.abs(angle)>100000)return;
-  const now=Date.now(),st=stats(p.character);
-  if(now-p.lastShot<st.cooldownMs||p.hp<=0)return;
-  p.lastShot=now;
-  const vx=Math.cos(angle),vy=Math.sin(angle);
-  projectiles.push({id:nextProjectile++,owner:p.id,x:p.x+vx*20,y:p.y+vy*20,vx:vx*Q_SPEED,vy:vy*Q_SPEED,distance:0,damage:st.damage});
-  p.angle=angle;
-  socket.emit('qCast',{cooldownMs:st.cooldownMs});
+ socket.on('castAbility',v=>{
+  if(!p||!v||!Number.isInteger(v.slot)||v.slot<0||v.slot>=TEST_LOADOUT.length||p.hp<=0)return;
+  const angle=v.angle;if(!Number.isFinite(angle)||Math.abs(angle)>100000)return;
+  const id=TEST_LOADOUT[v.slot],a=ABILITIES[id],now=Date.now();
+  if(now-(p.lastCast[id]??-Infinity)<a.cooldown(p.character)||p.dash)return;
+  p.lastCast[id]=now;p.angle=angle;
+  executeAbility(p,id,angle);
+  socket.emit('abilityCast',{slot:v.slot,cooldownMs:a.cooldown(p.character)});
  });
  socket.on('upgrade',v=>{
   if(!p||!['damage','health','speed'].includes(v?.stat))return;
@@ -163,18 +188,18 @@ io.on('connection',socket=>{
  });
  socket.on('disconnect',()=>{if(p)players.delete(socket.id);});
 });
-let previous=Date.now();setInterval(()=>{const now=Date.now(),dt=Math.min((now-previous)/1000,0.05);previous=now;for(const p of players.values()){let {x,y}=p.input;const length=Math.hypot(x,y);if(length>1){x/=length;y/=length;}const tile=world.tiles[Math.floor(p.y/TILE)]?.[Math.floor(p.x/TILE)];const speed=SPEED*(tile===2?0.45:1);moveAxis(p,'x',x*speed*dt);moveAxis(p,'y',y*speed*dt);}for(let i=projectiles.length-1;i>=0;i--){
+let previous=Date.now();setInterval(()=>{const now=Date.now(),dt=Math.min((now-previous)/1000,0.05);previous=now;for(const p of players.values()){if(advanceDash(p,dt))continue;let {x,y}=p.input;const length=Math.hypot(x,y);if(length>1){x/=length;y/=length;}const tile=world.tiles[Math.floor(p.y/TILE)]?.[Math.floor(p.x/TILE)];const speed=SPEED*(tile===2?0.45:1);moveAxis(p,'x',x*speed*dt);moveAxis(p,'y',y*speed*dt);}for(let i=projectiles.length-1;i>=0;i--){
  const a=projectiles[i];
  let hit=false;
  const steps=Math.max(1,Math.ceil(Math.hypot(a.vx,a.vy)*dt/8));
  for(let j=0;j<steps&&!hit;j++){
   a.x+=a.vx*dt/steps;a.y+=a.vy*dt/steps;a.distance+=Math.hypot(a.vx,a.vy)*dt/steps;
   if(blocked(a.x,a.y)){hit=true;break;}
-  for(const d of dummies){if(d.hp>0&&Math.hypot(a.x-d.x,a.y-d.y)<18){d.hp=Math.max(0,d.hp-a.damage);combatEvent('hit',d.x,d.y,a.damage,d.id);hit=true;if(d.hp===0){combatEvent('death',d.x,d.y,0,d.id);const owner=players.get(a.owner);if(owner){owner.character.mastery+=DUMMY_MASTERY;saveCharacters();io.to(owner.id).emit('character',publicCharacter(owner));io.to(owner.id).emit('notice',`NPC defeated! +${DUMMY_MASTERY} General Mastery`);}setTimeout(()=>{d.hp=100;},2500);}break;}}
+  for(const d of dummies){if(d.hp>0&&Math.hypot(a.x-d.x,a.y-d.y)<18){damageTarget(players.get(a.owner),d,a.damage,true);hit=true;break;}}
   if(hit)break;
-  for(const other of players.values()){if(other.id!==a.owner&&Math.hypot(a.x-other.x,a.y-other.y)<16){other.hp=Math.max(0,other.hp-a.damage);combatEvent('hit',other.x,other.y,a.damage,other.id);hit=true;if(other.hp===0){combatEvent('death',other.x,other.y,0,other.id);other.hp=stats(other.character).maxHp;other.x=SPAWN_X;other.y=SPAWN_Y;io.to(other.id).emit('notice','Defeated! Respawned in town.');}break;}}
+  for(const other of players.values()){if(other.id!==a.owner&&Math.hypot(a.x-other.x,a.y-other.y)<16){damageTarget(players.get(a.owner),other,a.damage,false);hit=true;break;}}
  }
- if(hit||a.distance>=Q_RANGE)projectiles.splice(i,1);
+ if(hit||a.distance>=a.range)projectiles.splice(i,1);
 }
 io.emit('state',{players:Array.from(players.values(),({id,username,x,y,angle,color,hp,character})=>({id,username,x,y,angle,color,hp,maxHp:stats(character).maxHp})),projectiles,dummies,combatEvents:combatEvents.splice(0)});},1000/30);
 const PORT=Number(process.env.PORT)||3000;server.listen(PORT,'0.0.0.0',()=>console.log(`Prisma 0.2.0 listening on port ${PORT}; save directory: ${dataDir}`));
