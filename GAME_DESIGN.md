@@ -1,6 +1,6 @@
 # Prisma — Game Design Document
 
-**Status:** Design baseline, updated December 9, 2026. A design decision does not mean the feature is implemented.
+**Status:** Design baseline, updated December 11, 2026. A design decision does not mean the feature is implemented.
 
 ## Vision
 Seafight-style competitive PvP progression first; later Minecraft-like gathering, crafting, construction, settlements, and player economy. The game should be enjoyable before sandbox complexity is added.
@@ -19,7 +19,7 @@ Classless combat inspired by League of Legends ability combinations and persiste
 - Ability Mastery: earned through effective use of the specific ability; thresholds grant points freely allocated to applicable attributes such as damage, cooldown, range and projectile speed. Offensive abilities reward valid damage; healing, defense, mobility, control and summons need appropriate effective-use rules rather than rewarding empty casts.
 - Diminishing returns: long-term investment should remain rewarding without overwhelming skill-based PvP. Increasing upgrade costs combined with decreasing marginal power gains is the proposed approach; exact curves, costs, power gains and caps/soft ceilings remain to be designed and tested.
 - Gold: economic currency, not direct NPC kill rewards or mastery spending. Occasional NPC item drops and selling items for gold are deferred.
-- Existing generic shop upgrades are alpha mechanics. Preserve earned upgrades; legacy gold conversion, upgrade access and transitional stat mapping require confirmation before implementation.
+- Existing generic shop upgrades are alpha mechanics. Preserve earned upgrades; Stage 6A transition approved below.
 
 ## Wildlife
 **First planned NPC: Bunny.** Nonaggressive; stationary unless a player is within awareness range. Developer direction: approximately 20 tiles of awareness, randomized nearby hops approximately once per second, quick sliding movement resembling a hop, and a 90-degree escape cone directed away from nearby players. With multiple players, use their average position as the threat center. Exact hop distance, timing, collision fallback, weighting and fatigue rules remain to be tested or agreed.
@@ -32,8 +32,8 @@ Replace rectangular habitat selection with movable, tile-aligned spawn anchors. 
 - Proposed first test settings (not final): 30 HP, 20-tile awareness, 90-degree cone, random 2–4 tile hops, 250 ms hop duration, roughly one-second cycle; anchor radius 25–30 tiles, population 15, respawn 15–30 seconds. Test terrain collision along the entire hop, retry blocked destinations, and handle coincident threat center or surrounded NPCs. Distance-weighted threat centers and fatigue are optional refinements.
 - NPC defeats award General Mastery; effective ability use awards Ability Mastery. No direct gold reward; item drops deferred.
 
-### Stage 6A transition questions
-Proposed but not approved: convert legacy gold balances 1:1 to General Mastery, permit mastery spending anywhere, and retain existing reward/cost values for initial transition tests. Confirm how existing damage/cooldown levels map into later ability-specific mastery without losing earned progression. Do not reset or modify persistent data without approval.
+### Stage 6A transition (approved December 11, 2026)
+Convert legacy gold balances 1:1 to General Mastery exactly once on character join; preserve all existing upgrade levels. Spend mastery anywhere. Temporarily retain damage, health and cooldown upgrades with existing costs, effects and cap; dummies award 15 mastery. Gold remains separate. Confirm later damage/cooldown mapping and diminishing-return curves before Stage 6C. Back up local data before first run; no production migration or deployment approved.
 
 ## Accounts and creator tools
 Planned permanent username/password accounts with server-side identity, persistent progression, and administrator-granted/revocable creative permissions. Creative editing is **not a character mode**: it is a free-camera top-down map editor supporting single-tile edits, drag painting, rectangle fill, and erasing. Undo/redo, edit history, and recovery safeguards should follow. Changes are visible to connected players and permanently saved.
