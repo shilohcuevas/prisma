@@ -28,5 +28,9 @@ Version labels below distinguish **released public builds** from experiments. Da
 ## Experimental builds — **not part of stable 0.1.8**
 - 0.1.8 Responsiveness Alpha, 0.1.8 Collision Fix, 0.1.9 Movement Stability explored prediction/collision changes; user chose to return to 0.1.7 movement and build Performance Alpha from that baseline.
 
-## Next
-Documentation-only release preparation; no gameplay changes planned during Stage 1.
+## 0.2.0 development — Stage 6A (unreleased)
+- NPC dummy defeats award 15 General Mastery instead of gold.
+- Legacy gold converts once at 1:1 on character join; existing upgrade levels retained.
+- Mastery purchases available anywhere; temporary damage, health and cooldown costs, effects and caps unchanged.
+- HUD shows mastery and gold separately. Unreadable character saves fail closed rather than silently resetting.
+- Local acceptance tests and production review pending.
