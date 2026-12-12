@@ -49,7 +49,7 @@
 ## Stage 6 — Hybrid mastery and character progression
 **Status:** Selected; design direction approved December 9, 2026. General Mastery from NPC defeats improves character-wide attributes; individual Ability Mastery from effective use improves that ability. Progression uses diminishing returns. Gold is reserved for economic activities.
 - [x] 6A: General Mastery implemented; all 11 local acceptance tests passed (developer reported December 11, 2026). Convert legacy gold once at 1:1, spend mastery anywhere, retain existing upgrades and temporary damage/cooldown purchases. Existing costs and cap unchanged until balancing.
-- [ ] 6B: Reusable ability framework; three equipped slots initially (left click, right click, left Shift).
+- [ ] 6B: Reusable ability framework with fixed test loadout Magic Bolt (LMB), Cleave (RMB), Dash (left Shift); implementation committed, local acceptance pending.
 - [ ] 6C: Individual Ability Mastery, freely allocated upgrades, diminishing returns; validate effective-use rewards and anti-exploit rules.
 - [ ] 6D: Learn abilities, retain proficiency when unequipped, swap at safe/designated locations; no predetermined learned-ability limit.
 - [ ] Confirm numerical curves, caps/soft ceilings, acquisition and respec rules; test persistence, multiplayer and performance.
