@@ -21,6 +21,9 @@ Classless combat inspired by League of Legends ability combinations and persiste
 - Gold: economic currency, not direct NPC kill rewards or mastery spending. Occasional NPC item drops and selling items for gold are deferred.
 - Existing generic shop upgrades are alpha mechanics. Preserve earned upgrades; Stage 6A transition approved below.
 
+### Stage 6B test loadout (approved December 11)
+Three fixed starter slots for framework testing: Magic Bolt (LMB, hold to repeat; existing stats and upgrades), Cleave (RMB, 18 damage, 80 world units, 120-degree arc, 2.2s cooldown), Dash (left Shift, 128 units over 180ms, 4.5s cooldown). Cleave can hit multiple targets with terrain line-of-sight checks. Dash follows aim, stops at blocked terrain, grants no invulnerability or damage. Independent server-authoritative cooldowns; no simultaneous casts during dash. New values are provisional. Temporary damage/cooldown purchases apply to Magic Bolt only. Learning, swapping and individual mastery are later stages; no save schema changes required for this fixed test loadout.
+
 ## Wildlife
 **First planned NPC: Bunny.** Nonaggressive; stationary unless a player is within awareness range. Developer direction: approximately 20 tiles of awareness, randomized nearby hops approximately once per second, quick sliding movement resembling a hop, and a 90-degree escape cone directed away from nearby players. With multiple players, use their average position as the threat center. Exact hop distance, timing, collision fallback, weighting and fatigue rules remain to be tested or agreed.
 
