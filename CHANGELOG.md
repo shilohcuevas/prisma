@@ -34,3 +34,9 @@ Version labels below distinguish **released public builds** from experiments. Da
 - Mastery purchases available anywhere; temporary damage, health and cooldown costs, effects and caps unchanged.
 - HUD shows mastery and gold separately. Unreadable character saves fail closed rather than silently resetting.
 - All 11 local acceptance tests passed (developer reported December 11, 2026); production review pending.
+
+## 0.2.0 development — Stage 6B (unreleased)
+- Server-defined fixed test loadout, slot-based casting and independent cooldowns.
+- Magic Bolt retains existing balance; Cleave and Dash introduced with provisional values.
+- Shared NPC/PvP damage handling, terrain-aware cleave and swept dash collision, three cooldown bars.
+- Local acceptance testing pending; no production deployment.
