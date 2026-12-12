@@ -38,7 +38,7 @@ Stage 7 uses movable circular spawn anchors rather than rectangular habitats. Th
 - GitHub now contains the world map commit and subsequent package metadata cleanup (pre-documentation branch tip `46f0aa6`); developer reported synchronizing after commit 355a15e; subsequent documentation commits require another pull. Local unpushed changes remain unknown.
 - Production security review and deployment remain outstanding.
 - Remaining non-deferred roadmap items: Stage 6 Ability Mastery & Progression; Stage 7 Wildlife & NPC Behavior; Stage 8 GUI Redesign.
-- Next active milestone: Stage 6B — reusable ability framework. Stage 6A implemented and all 11 local acceptance tests passed (developer reported December 11, 2026): login, conversion, existing progression, NPC rewards, purchases, remote purchases, insufficient mastery, persistence, conversion protection, regression and multiplayer. Diminishing returns approved; exact balancing remains open.
+- Next active milestone: Stage 6B — reusable ability framework; three-ability test implementation committed, local acceptance pending. Stage 6A implemented and all 11 local acceptance tests passed (developer reported December 11, 2026): login, conversion, existing progression, NPC rewards, purchases, remote purchases, insufficient mastery, persistence, conversion protection, regression and multiplayer. Diminishing returns approved; exact balancing remains open.
 
 ## Maintenance rule
 When a feature is postponed, add its status, intended behavior, unresolved decisions and reason to revisit. When resuming, review current source code and roadmap before implementation. Keep this file current and reconcile it with the repository ROADMAP.md when practical.
