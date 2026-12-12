@@ -78,17 +78,15 @@ process.on('SIGINT',()=>{if(worldSaveTimer!==null)saveJson(file,world);process.e
 process.on('SIGTERM',()=>{if(worldSaveTimer!==null)saveJson(file,world);process.exit(0);});
 const players = new Map();
 const charactersFile=path.join(dataDir,'characters-v2.json');
-let characters={};
-try { characters=JSON.parse(fs.readFileSync(charactersFile,'utf8')); } catch(e) { if(e.code!=='ENOENT') console.warn('Character save unreadable:',e.message); }
-const defaultCharacter=()=>({gold:0,damageLevel:0,healthLevel:0,speedLevel:0});
+const characters=loadJson(charactersFile,{});
+if(!characters||typeof characters!=='object'||Array.isArray(characters))throw new Error('Invalid character save; restore from backup before starting.');
+const defaultCharacter=()=>({gold:0,mastery:0,damageLevel:0,healthLevel:0,speedLevel:0});
 const stats=c=>({damage:10+c.damageLevel,maxHp:100+10*c.healthLevel,cooldownMs:Math.max(600,1500-50*c.speedLevel)});
 const costs=c=>({damage:50*(c.damageLevel+1),health:50*(c.healthLevel+1),speed:50*(c.speedLevel+1)});
 function saveCharacters(){fs.mkdirSync(path.dirname(charactersFile),{recursive:true});const temp=charactersFile+'.tmp';fs.writeFileSync(temp,JSON.stringify(characters,null,2));fs.renameSync(temp,charactersFile);}
-function publicCharacter(p){return {gold:p.character.gold,damageLevel:p.character.damageLevel,healthLevel:p.character.healthLevel,speedLevel:p.character.speedLevel,...stats(p.character),costs:costs(p.character)};}
+function publicCharacter(p){return {gold:p.character.gold,mastery:p.character.mastery,damageLevel:p.character.damageLevel,healthLevel:p.character.healthLevel,speedLevel:p.character.speedLevel,...stats(p.character),costs:costs(p.character)};}
 const SPAWN_X=(SIZE/2+0.5)*32,SPAWN_Y=(SIZE/2+0.5)*32;
-const SHOP_RADIUS=310;
-const DUMMY_GOLD=15;
-function nearShop(p){return Math.hypot(p.x-SPAWN_X,p.y-SPAWN_Y)<=SHOP_RADIUS;}
+const DUMMY_MASTERY=15;
 
 const projectiles=[];
 const combatEvents=[];
@@ -116,14 +114,16 @@ io.on('connection',socket=>{
   for(const other of players.values())if(other.accountId===accountId){socket.emit('notice','Account already online in another tab.');socket.disconnect(true);return;}
   const saved=characters[accountId]||defaultCharacter();
   const character={...defaultCharacter(),...saved};
-  for(const k of ['gold','damageLevel','healthLevel','speedLevel']){
+  for(const k of ['gold','mastery','damageLevel','healthLevel','speedLevel']){
    if(!Number.isSafeInteger(character[k])||character[k]<0)character[k]=0;
   }
+  // Legacy records lack mastery. Persist both balances together to prevent repeat conversion.
+  if(!Object.hasOwn(saved,'mastery')){character.mastery=character.gold;character.gold=0;}
   const st=stats(character);
   p={id:socket.id,accountId,username:account.username,character,x:SPAWN_X,y:SPAWN_Y,angle:0,color:`hsl(${Math.floor(Math.random()*360)} 75% 58%)`,hp:st.maxHp,lastShot:0,input:{x:0,y:0}};
-  players.set(socket.id,p);
   characters[accountId]=character;
   saveCharacters();
+  players.set(socket.id,p);
   socket.emit('worldSnapshot',world);
    socket.emit('welcome',{id:socket.id,character:publicCharacter(p),account:publicAccount(account)});
  });
@@ -154,11 +154,10 @@ io.on('connection',socket=>{
  });
  socket.on('upgrade',v=>{
   if(!p||!['damage','health','speed'].includes(v?.stat))return;
-  if(!nearShop(p)){socket.emit('notice','Return to the starting town to buy upgrades.');return;}
   const c=p.character,price=costs(c)[v.stat];
   const key={damage:'damageLevel',health:'healthLevel',speed:'speedLevel'}[v.stat];
-  if(c.gold<price||c[key]>=18){socket.emit('notice',c[key]>=18?'Upgrade cap reached.':'Not enough gold.');return;}
-  c.gold-=price;c[key]++;
+  if(c.mastery<price||c[key]>=18){socket.emit('notice',c[key]>=18?'Upgrade cap reached.':'Not enough General Mastery.');return;}
+  c.mastery-=price;c[key]++;
   if(v.stat==='health')p.hp+=10;
   saveCharacters();socket.emit('character',publicCharacter(p));
  });
@@ -171,7 +170,7 @@ let previous=Date.now();setInterval(()=>{const now=Date.now(),dt=Math.min((now-p
  for(let j=0;j<steps&&!hit;j++){
   a.x+=a.vx*dt/steps;a.y+=a.vy*dt/steps;a.distance+=Math.hypot(a.vx,a.vy)*dt/steps;
   if(blocked(a.x,a.y)){hit=true;break;}
-  for(const d of dummies){if(d.hp>0&&Math.hypot(a.x-d.x,a.y-d.y)<18){d.hp=Math.max(0,d.hp-a.damage);combatEvent('hit',d.x,d.y,a.damage,d.id);hit=true;if(d.hp===0){combatEvent('death',d.x,d.y,0,d.id);const owner=players.get(a.owner);if(owner){owner.character.gold+=DUMMY_GOLD;saveCharacters();io.to(owner.id).emit('character',publicCharacter(owner));io.to(owner.id).emit('notice',`NPC defeated! +${DUMMY_GOLD} gold`);}setTimeout(()=>{d.hp=100;},2500);}break;}}
+  for(const d of dummies){if(d.hp>0&&Math.hypot(a.x-d.x,a.y-d.y)<18){d.hp=Math.max(0,d.hp-a.damage);combatEvent('hit',d.x,d.y,a.damage,d.id);hit=true;if(d.hp===0){combatEvent('death',d.x,d.y,0,d.id);const owner=players.get(a.owner);if(owner){owner.character.mastery+=DUMMY_MASTERY;saveCharacters();io.to(owner.id).emit('character',publicCharacter(owner));io.to(owner.id).emit('notice',`NPC defeated! +${DUMMY_MASTERY} General Mastery`);}setTimeout(()=>{d.hp=100;},2500);}break;}}
   if(hit)break;
   for(const other of players.values()){if(other.id!==a.owner&&Math.hypot(a.x-other.x,a.y-other.y)<16){other.hp=Math.max(0,other.hp-a.damage);combatEvent('hit',other.x,other.y,a.damage,other.id);hit=true;if(other.hp===0){combatEvent('death',other.x,other.y,0,other.id);other.hp=stats(other.character).maxHp;other.x=SPAWN_X;other.y=SPAWN_Y;io.to(other.id).emit('notice','Defeated! Respawned in town.');}break;}}
  }
