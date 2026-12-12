@@ -1,6 +1,6 @@
 # Prisma — Development Backlog
 
-Last updated: December 9, 2026
+Last updated: December 11, 2026
 
 ## Purpose
 A shared record of deferred features. Deferred does not mean cancelled. Revisit items when gameplay or technical needs justify them, rather than automatically following stage numbers.
@@ -38,7 +38,7 @@ Stage 7 uses movable circular spawn anchors rather than rectangular habitats. Th
 - GitHub now contains the world map commit and subsequent package metadata cleanup (pre-documentation branch tip `46f0aa6`); developer reported synchronizing after commit 355a15e; subsequent documentation commits require another pull. Local unpushed changes remain unknown.
 - Production security review and deployment remain outstanding.
 - Remaining non-deferred roadmap items: Stage 6 Ability Mastery & Progression; Stage 7 Wildlife & NPC Behavior; Stage 8 GUI Redesign.
-- Next active milestone: Stage 6 — hybrid mastery and character progression, beginning with 6A. Diminishing returns approved; exact balancing remains open.
+- Next active milestone: Stage 6 — hybrid mastery and character progression, beginning with 6A. Stage 6A implementation committed pending local acceptance testing; transition rules approved December 11. Diminishing returns approved; exact balancing remains open.
 
 ## Maintenance rule
 When a feature is postponed, add its status, intended behavior, unresolved decisions and reason to revisit. When resuming, review current source code and roadmap before implementation. Keep this file current and reconcile it with the repository ROADMAP.md when practical.
