@@ -33,4 +33,4 @@ Version labels below distinguish **released public builds** from experiments. Da
 - Legacy gold converts once at 1:1 on character join; existing upgrade levels retained.
 - Mastery purchases available anywhere; temporary damage, health and cooldown costs, effects and caps unchanged.
 - HUD shows mastery and gold separately. Unreadable character saves fail closed rather than silently resetting.
-- Local acceptance tests and production review pending.
+- All 11 local acceptance tests passed (developer reported December 11, 2026); production review pending.
