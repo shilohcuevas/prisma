@@ -47,3 +47,9 @@ Version labels below distinguish **released public builds** from experiments. Da
 - Existing Bolt damage/cooldown levels grandfathered, health remains General Mastery purchase; no reset of existing balances or stats.
 - P mastery panel and individual levels in cooldown HUD; server-validated ability upgrades.
 - All 14 local acceptance tests passed (developer reported December 18, 2026); production review pending.
+
+## 0.2.0 development — Stage 6D (unreleased)
+- Persistent learned starter abilities and assignable three-slot loadouts; empty slots, swapping, retained mastery and ability-keyed cooldowns.
+- Movable persistent player spawn anchor with configurable randomized land spawn radius and visible ability-swap ring; role-checked editor controls and protection of last valid spawn tile.
+- No PvP immunity or automatic relocation of existing living players; NPC anchors remain Stage 7.
+- Local acceptance pending; no production deployment.
