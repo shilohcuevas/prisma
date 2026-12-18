@@ -40,3 +40,10 @@ Version labels below distinguish **released public builds** from experiments. Da
 - Magic Bolt retains existing balance; Cleave and Dash introduced with provisional values.
 - Shared NPC/PvP damage handling, terrain-aware cleave and swept dash collision, three cooldown bars.
 - All 13 local acceptance tests passed (developer reported December 18, 2026); no production deployment.
+
+## 0.2.0 development — Stage 6C (unreleased)
+- Persistent individual ability XP and ranks; increasing level XP requirements, one point per level, diminishing marginal upgrades.
+- Actual damage XP excludes overkill; conditional Dash XP requires recent combat, meaningful movement and proximity.
+- Existing Bolt damage/cooldown levels grandfathered, health remains General Mastery purchase; no reset of existing balances or stats.
+- P mastery panel and individual levels in cooldown HUD; server-validated ability upgrades.
+- Local acceptance and production review pending.
