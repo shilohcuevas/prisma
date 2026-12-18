@@ -107,8 +107,21 @@ function boost(c,id,key){return ABILITY_UPGRADES[id][key].gain*(1-Math.exp(-c.ab
 function awardAbilityXp(p,id,amount){if(!p||!Object.hasOwn(ABILITY_UPGRADES,id)||!Number.isFinite(amount)||amount<=0)return false;const a=p.character.abilityMastery[id];const added=Math.round(amount*100);if(!Number.isSafeInteger(a.xpUnits+added)||added<=0)return false;a.xpUnits+=added;return true;}
 
 function saveCharacters(){fs.mkdirSync(path.dirname(charactersFile),{recursive:true});const temp=charactersFile+'.tmp';fs.writeFileSync(temp,JSON.stringify(characters,null,2));fs.renameSync(temp,charactersFile);}
-function publicCharacter(p){return {gold:p.character.gold,mastery:p.character.mastery,healthLevel:p.character.healthLevel,maxHp:stats(p.character).maxHp,costs:costs(p.character),abilities:abilitySlots(p)};}
-const SPAWN_X=(SIZE/2+0.5)*32,SPAWN_Y=(SIZE/2+0.5)*32;
+function publicCharacter(p){return {gold:p.character.gold,mastery:p.character.mastery,healthLevel:p.character.healthLevel,maxHp:stats(p.character).maxHp,costs:costs(p.character),abilities:abilitySlots(p),loadout:[...p.character.loadout]};}
+// Typed anchors are independent of terrain; wildlife anchors can reuse this geometry.
+const anchorFile=path.join(dataDir,'spawn-anchors.json');
+const defaultAnchor={id:'player-spawn',kind:'player',x:SIZE/2,y:SIZE/2,radius:0,swapRadius:10};
+const anchors=loadJson(anchorFile,{player:defaultAnchor});
+function validAnchor(a){return a&&a.id==='player-spawn'&&a.kind==='player'&&Number.isInteger(a.x)&&Number.isInteger(a.y)&&a.x>=0&&a.y>=0&&a.x<SIZE&&a.y<SIZE&&Number.isInteger(a.radius)&&a.radius>=0&&a.radius<=32&&Number.isInteger(a.swapRadius)&&a.swapRadius>=Math.max(1,a.radius)&&a.swapRadius<=64;}
+if(!anchors||!validAnchor(anchors.player))throw Error('Invalid player spawn anchor; restore backup.');
+function anchorCenter(a){return {x:(a.x+.5)*32,y:(a.y+.5)*32};}
+function insideSwap(p){const a=anchors.player,c=anchorCenter(a);return Math.hypot(p.x-c.x,p.y-c.y)<=a.swapRadius*32;}
+function anchorCandidates(a){const candidates=[];for(let dy=-a.radius;dy<=a.radius;dy++)for(let dx=-a.radius;dx<=a.radius;dx++){if(dx*dx+dy*dy>a.radius*a.radius)continue;const x=(a.x+dx+.5)*32,y=(a.y+dy+.5)*32;if(validPosition(x,y)&&world.tiles[a.y+dy]?.[a.x+dx]!==2)candidates.push({x,y});}return candidates;}
+function spawnPosition(){const choices=anchorCandidates(anchors.player);if(!choices.length)throw Error('Player spawn anchor has no valid land; restore or repair terrain.');return choices[Math.floor(Math.random()*choices.length)];}
+function spawnZone(){const a=anchors.player;return {...anchorCenter(a),radius:a.swapRadius*32};}
+function canManageAnchors(p){return !!p&&['admin','editor'].includes(accounts[p.accountId]?.role);}
+function broadcastAnchor(){io.emit('spawnZone',spawnZone());for(const p of players.values())if(canManageAnchors(p))io.to(p.id).emit('playerAnchor',anchors.player);}
+
 const DUMMY_MASTERY=15;
 
 const projectiles=[];
@@ -122,9 +135,18 @@ const ABILITIES=Object.freeze({
  cleave:{name:'Cleave',kind:'arc',color:'#b77b38',range:c=>80*(1+boost(c,'cleave','range')),halfAngle:c=>Math.PI/3*(1+boost(c,'cleave','arc')),cooldown:c=>Math.round(2200*(1-boost(c,'cleave','cooldown'))),damage:c=>round2(18*(1+boost(c,'cleave','damage')))},
  dash:{name:'Dash',kind:'dash',color:'#398d72',range:c=>128*(1+boost(c,'dash','range')),speed:c=>128/.18*(1+boost(c,'dash','speed')),cooldown:c=>Math.round(4500*(1-boost(c,'dash','cooldown')))}
 });
-const TEST_LOADOUT=['magic_bolt','cleave','dash'];
+const STARTER_ABILITIES=['magic_bolt','cleave','dash'];
+function validLoadout(c,slots){return Array.isArray(slots)&&slots.length===3&&slots.every(id=>id===null||(typeof id==='string'&&c.learnedAbilities.includes(id)&&Object.hasOwn(ABILITIES,id)))&&new Set(slots.filter(id=>id!==null)).size===slots.filter(id=>id!==null).length;}
+function initLoadout(c){
+ if(!Object.hasOwn(c,'learnedAbilities'))c.learnedAbilities=[...STARTER_ABILITIES];
+ if(!Array.isArray(c.learnedAbilities)||c.learnedAbilities.some(id=>typeof id!=='string'||!Object.hasOwn(ABILITIES,id))||new Set(c.learnedAbilities).size!==c.learnedAbilities.length)throw Error('Invalid learned abilities save.');
+ if(!Object.hasOwn(c,'loadout'))c.loadout=STARTER_ABILITIES.map(id=>c.learnedAbilities.includes(id)?id:null);
+ if(!validLoadout(c,c.loadout))throw Error('Invalid equipped loadout save.');
+}
+function assignSlot(c,slot,id){if(!Number.isInteger(slot)||slot<0||slot>=3||(id!==null&&(!c.learnedAbilities.includes(id)||!Object.hasOwn(ABILITIES,id))))return null;const next=[...c.loadout];if(id!==null){const prev=next.indexOf(id);if(prev>=0&&prev!==slot)next[prev]=next[slot];}next[slot]=id;return validLoadout(c,next)?next:null;}
+
 function attributeValue(c,id,key){const a=ABILITIES[id];if(key==='cooldown')return (a.cooldown(c)/1000).toFixed(3)+'s';if(key==='arc')return round2(a.halfAngle(c)*360/Math.PI)+'°';if(key==='range')return round2(a.range(c)/32)+' tiles';if(key==='speed')return round2(a.speed(c))+' units/s';return String(a.damage(c));}
-function abilitySlots(p){const c=p.character;return TEST_LOADOUT.map(id=>{const a=ABILITIES[id],m=masterySummary(c,id);return {id,name:a.name,color:a.color,cooldownMs:a.cooldown(c),remainingMs:Math.max(0,a.cooldown(c)-(Date.now()-(p.lastCast[id]??-Infinity))),...m,upgrades:Object.entries(ABILITY_UPGRADES[id]).map(([key,v])=>({key,label:v.label,rank:m.ranks[key],value:attributeValue(c,id,key)}))};});}
+function abilitySlots(p){const c=p.character;return c.learnedAbilities.map(id=>{const a=ABILITIES[id],m=masterySummary(c,id);return {id,name:a.name,color:a.color,cooldownMs:a.cooldown(c),remainingMs:Math.max(0,a.cooldown(c)-(Date.now()-(p.lastCast[id]??-Infinity))),...m,upgrades:Object.entries(ABILITY_UPGRADES[id]).map(([key,v])=>({key,label:v.label,rank:m.ranks[key],value:attributeValue(c,id,key)}))};});}
 function sendProgress(p){saveCharacters();io.to(p.id).emit('character',publicCharacter(p));}
 function damageTarget(owner,target,damage,isNpc,abilityId){
  if(target.hp<=0)return;
@@ -138,7 +160,7 @@ function damageTarget(owner,target,damage,isNpc,abilityId){
   if(isNpc){
    if(owner){owner.character.mastery+=DUMMY_MASTERY;io.to(owner.id).emit('notice',`NPC defeated! +${DUMMY_MASTERY} General Mastery`);}
    setTimeout(()=>{target.hp=100;},2500);
-  }else{target.hp=stats(target.character).maxHp;target.x=SPAWN_X;target.y=SPAWN_Y;target.dash=null;target.lastCombat=null;io.to(target.id).emit('notice','Defeated! Respawned in town.');}
+  }else{target.hp=stats(target.character).maxHp;Object.assign(target,spawnPosition());target.input={x:0,y:0};target.dash=null;target.lastCombat=null;io.to(target.id).emit('notice','Defeated! Respawned at player spawn.');}
  }
  if(owner)sendProgress(owner);
 }
@@ -189,13 +211,14 @@ io.on('connection',socket=>{
   }
   // Legacy records lack mastery. Persist both balances together to prevent repeat conversion.
   if(!Object.hasOwn(saved,'mastery')){character.mastery=character.gold;character.gold=0;}
-  initAbilityMastery(character);
+  initAbilityMastery(character);initLoadout(character);
   const st=stats(character);
-  p={id:socket.id,accountId,username:account.username,character,x:SPAWN_X,y:SPAWN_Y,angle:0,color:`hsl(${Math.floor(Math.random()*360)} 75% 58%)`,hp:st.maxHp,lastCast:{},dash:null,lastCombat:null,input:{x:0,y:0}};
+  p={id:socket.id,accountId,username:account.username,character,...spawnPosition(),angle:0,color:`hsl(${Math.floor(Math.random()*360)} 75% 58%)`,hp:st.maxHp,lastCast:{},dash:null,lastCombat:null,input:{x:0,y:0}};
   characters[accountId]=character;
   saveCharacters();
   players.set(socket.id,p);
   socket.emit('worldSnapshot',world);
+  socket.emit('spawnZone',spawnZone());if(canManageAnchors(p))socket.emit('playerAnchor',anchors.player);
    socket.emit('welcome',{id:socket.id,character:publicCharacter(p),abilities:abilitySlots(p),account:publicAccount(account)});
  });
  socket.on('editTile',v=>{
@@ -206,19 +229,32 @@ io.on('connection',socket=>{
   if(!Number.isInteger(x)||!Number.isInteger(y)||!Number.isInteger(tile)||x<0||y<0||x>=SIZE||y>=SIZE||tile<0||tile>4)return;
   const now=Date.now();if(now-lastEdit<65)return;lastEdit=now;
   if(world.tiles[y][x]===tile)return;
-  world.tiles[y][x]=tile;
+  const oldTile=world.tiles[y][x];world.tiles[y][x]=tile;
+  const a=anchors.player;if(Math.abs(x-a.x)<=a.radius&&Math.abs(y-a.y)<=a.radius&&!anchorCandidates(a).length){world.tiles[y][x]=oldTile;socket.emit('notice','Cannot block the last valid player spawn tile.');return;}
   queueWorldSave();
   io.emit('tileChanged',{x,y,tile});
  });
  socket.on('input',v=>{if(!p||!v||typeof v!=='object')return;const x=Number(v.x),y=Number(v.y),a=Number(v.angle);if(!Number.isFinite(x)||!Number.isFinite(y)||!Number.isFinite(a))return;p.input={x:clamp(x,-1,1),y:clamp(y,-1,1)};p.angle=a;});
  socket.on('castAbility',v=>{
-  if(!p||!v||!Number.isInteger(v.slot)||v.slot<0||v.slot>=TEST_LOADOUT.length||p.hp<=0)return;
+  if(!p||!v||!Number.isInteger(v.slot)||v.slot<0||v.slot>=3||p.hp<=0)return;
   const angle=v.angle;if(!Number.isFinite(angle)||Math.abs(angle)>100000)return;
-  const id=TEST_LOADOUT[v.slot],a=ABILITIES[id],now=Date.now();
+  const id=p.character.loadout[v.slot];if(id===null||!p.character.learnedAbilities.includes(id))return;const a=ABILITIES[id],now=Date.now();
   if(now-(p.lastCast[id]??-Infinity)<a.cooldown(p.character)||p.dash)return;
   p.lastCast[id]=now;p.angle=angle;
   executeAbility(p,id,angle);
-  socket.emit('abilityCast',{slot:v.slot,cooldownMs:a.cooldown(p.character)});
+  socket.emit('abilityCast',{slot:v.slot,id,cooldownMs:a.cooldown(p.character)});
+ });
+ socket.on('equipAbility',v=>{
+  if(!p||!v||!insideSwap(p)||p.dash){socket.emit('notice','Ability swaps require the spawn ring and no active dash.');return;}
+  const next=assignSlot(p.character,v.slot,v.id);if(!next){socket.emit('notice','Invalid ability assignment.');return;}
+  p.character.loadout=next;sendProgress(p);
+ });
+ socket.on('getPlayerAnchor',()=>{if(canManageAnchors(p))socket.emit('playerAnchor',anchors.player);});
+ socket.on('setPlayerAnchor',v=>{
+  if(!canManageAnchors(p)){socket.emit('notice','Creative Editor permission required.');return;}
+  const next={id:'player-spawn',kind:'player',x:v?.x,y:v?.y,radius:v?.radius,swapRadius:v?.swapRadius};
+  if(!validAnchor(next)||!anchorCandidates(next).length){socket.emit('notice','Invalid spawn anchor: choose valid land and radius settings.');return;}
+  const updated={...anchors,player:next};saveJson(anchorFile,updated);anchors.player=next;broadcastAnchor();socket.emit('notice','Player spawn anchor saved.');
  });
  socket.on('upgrade',v=>{
   if(!p||v?.stat!=='health')return;
@@ -227,7 +263,7 @@ io.on('connection',socket=>{
   c.mastery-=price;c.healthLevel++;p.hp+=10;sendProgress(p);
  });
  socket.on('upgradeAbility',v=>{
-  if(!p||!v||typeof v.id!=='string'||typeof v.key!=='string'||!Object.hasOwn(ABILITY_UPGRADES,v.id)||!Object.hasOwn(ABILITY_UPGRADES[v.id],v.key))return;
+  if(!p||!v||typeof v.id!=='string'||typeof v.key!=='string'||!p.character.learnedAbilities.includes(v.id)||!Object.hasOwn(ABILITY_UPGRADES,v.id)||!Object.hasOwn(ABILITY_UPGRADES[v.id],v.key))return;
   const c=p.character;if(masterySummary(c,v.id).points<1){socket.emit('notice','Not enough Ability Mastery points.');return;}
   c.abilityMastery[v.id].ranks[v.key]++;sendProgress(p);
  });
@@ -247,4 +283,5 @@ let previous=Date.now();setInterval(()=>{const now=Date.now(),dt=Math.min((now-p
  if(hit||a.distance>=a.range)projectiles.splice(i,1);
 }
 io.emit('state',{players:Array.from(players.values(),({id,username,x,y,angle,color,hp,character})=>({id,username,x,y,angle,color,hp,maxHp:stats(character).maxHp})),projectiles,dummies,combatEvents:combatEvents.splice(0)});},1000/30);
+if(!anchorCandidates(anchors.player).length)throw Error('No valid player spawn tile; restore or repair terrain before starting.');
 const PORT=Number(process.env.PORT)||3000;server.listen(PORT,'0.0.0.0',()=>console.log(`Prisma 0.2.0 listening on port ${PORT}; save directory: ${dataDir}`));
