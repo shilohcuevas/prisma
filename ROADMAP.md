@@ -51,7 +51,7 @@
 - [x] 6A: General Mastery implemented; all 11 local acceptance tests passed (developer reported December 11, 2026). Convert legacy gold once at 1:1, spend mastery anywhere, retain existing upgrades and temporary damage/cooldown purchases. Existing costs and cap unchanged until balancing.
 - [x] 6B: Reusable ability framework with fixed test loadout Magic Bolt (LMB), Cleave (RMB), Dash (left Shift); all 13 local acceptance tests passed (developer reported December 18, 2026).
 - [x] 6C: Individual Ability Mastery implemented; all 14 local acceptance tests passed (developer reported December 18, 2026). Per-ability effective-use XP, one point per level, diminishing returns, grandfathered Bolt stats, health-only General Mastery purchases and P mastery panel; validate rewards, save migration and anti-exploit rules.
-- [ ] 6D: Learn abilities, retain proficiency when unequipped, swap at safe/designated locations; no predetermined learned-ability limit.
+- [ ] 6D: Persistent learned starter abilities and three-slot loadouts, retained mastery, server-validated swaps inside movable player spawn ring; player anchor editor and persistence implemented, local acceptance pending. Actual discovery deferred.
 - [ ] Confirm numerical curves, caps/soft ceilings, acquisition and respec rules; test persistence, multiplayer and performance.
 - [ ] Future: occasional NPC item drops and sale for gold, mana/stamina systems and expanded ability library.
 
