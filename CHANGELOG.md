@@ -46,4 +46,4 @@ Version labels below distinguish **released public builds** from experiments. Da
 - Actual damage XP excludes overkill; conditional Dash XP requires recent combat, meaningful movement and proximity.
 - Existing Bolt damage/cooldown levels grandfathered, health remains General Mastery purchase; no reset of existing balances or stats.
 - P mastery panel and individual levels in cooldown HUD; server-validated ability upgrades.
-- Local acceptance and production review pending.
+- All 14 local acceptance tests passed (developer reported December 18, 2026); production review pending.
