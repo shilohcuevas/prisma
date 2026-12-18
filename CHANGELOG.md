@@ -39,4 +39,4 @@ Version labels below distinguish **released public builds** from experiments. Da
 - Server-defined fixed test loadout, slot-based casting and independent cooldowns.
 - Magic Bolt retains existing balance; Cleave and Dash introduced with provisional values.
 - Shared NPC/PvP damage handling, terrain-aware cleave and swept dash collision, three cooldown bars.
-- Local acceptance testing pending; no production deployment.
+- All 13 local acceptance tests passed (developer reported December 18, 2026); no production deployment.
