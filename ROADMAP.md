@@ -51,7 +51,7 @@
 - [x] 6A: General Mastery implemented; all 11 local acceptance tests passed (developer reported December 11, 2026). Convert legacy gold once at 1:1, spend mastery anywhere, retain existing upgrades and temporary damage/cooldown purchases. Existing costs and cap unchanged until balancing.
 - [x] 6B: Reusable ability framework with fixed test loadout Magic Bolt (LMB), Cleave (RMB), Dash (left Shift); all 13 local acceptance tests passed (developer reported December 18, 2026).
 - [x] 6C: Individual Ability Mastery implemented; all 14 local acceptance tests passed (developer reported December 18, 2026). Per-ability effective-use XP, one point per level, diminishing returns, grandfathered Bolt stats, health-only General Mastery purchases and P mastery panel; validate rewards, save migration and anti-exploit rules.
-- [ ] 6D: Persistent learned starter abilities and three-slot loadouts, retained mastery, server-validated swaps inside movable player spawn ring; player anchor editor and persistence implemented, local acceptance pending. Actual discovery deferred.
+- [x] 6D: Persistent learned starter abilities and three-slot loadouts, retained mastery, server-validated swaps inside movable player spawn ring; all 16 local acceptance tests passed (developer reported December 18, 2026). Actual discovery deferred.
 - [ ] Confirm numerical curves, caps/soft ceilings, acquisition and respec rules; test persistence, multiplayer and performance.
 - [ ] Future: occasional NPC item drops and sale for gold, mana/stamina systems and expanded ability library.
 
@@ -75,7 +75,7 @@ Crafting, farming, housing, guilds, land claims, siege/raiding, player economy, 
 - At the start of a development session, read this roadmap and [development backlog](PRISMA_DEVELOPMENT_BACKLOG.md), verify the branch and latest commit, and inspect relevant code before proposing changes.
 - Local uncommitted or unpushed changes, test results and Render runtime data are not visible through GitHub; confirm these with the developer as needed.
 - Record decisions and test results in the relevant documentation; distinguish reported local tests from production verification. Do not deploy, merge to main, or modify persistent data without explicit approval.
-- Production security review and deployment remain outstanding. Stage 6 is the selected gameplay milestone; Stages 7–8 remain available afterward.
+- Production security review and deployment remain outstanding. Stage 6 core implementation passed all 54 reported local acceptance tests; Stage 7 wildlife and NPC spawn anchors is next. Balance, acquisition, respec and production review remain open.
 
 ## Release gate for every feature
 Local behavior correct; no regressions to movement/combat/saves; FPS measured at maximum zoom; multiplayer smoke test; backup and rollback available; documentation and changelog updated.
