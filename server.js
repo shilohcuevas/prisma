@@ -82,9 +82,32 @@ const characters=loadJson(charactersFile,{});
 if(!characters||typeof characters!=='object'||Array.isArray(characters))throw new Error('Invalid character save; restore from backup before starting.');
 const defaultCharacter=()=>({gold:0,mastery:0,damageLevel:0,healthLevel:0,speedLevel:0});
 const stats=c=>({damage:10+c.damageLevel,maxHp:100+10*c.healthLevel,cooldownMs:Math.max(600,1500-50*c.speedLevel)});
-const costs=c=>({damage:50*(c.damageLevel+1),health:50*(c.healthLevel+1),speed:50*(c.speedLevel+1)});
+const costs=c=>({health:50*(c.healthLevel+1)});
+// XP is stored in hundredths to preserve exact actual-damage credit.
+const ABILITY_UPGRADES={
+ magic_bolt:{damage:{label:'Damage',gain:0.50},cooldown:{label:'Cooldown',gain:0.30},range:{label:'Range',gain:0.50},speed:{label:'Projectile speed',gain:0.50}},
+ cleave:{damage:{label:'Damage',gain:0.50},cooldown:{label:'Cooldown',gain:0.30},range:{label:'Reach',gain:0.50},arc:{label:'Arc width',gain:0.50}},
+ dash:{range:{label:'Distance',gain:0.50},cooldown:{label:'Cooldown',gain:0.30},speed:{label:'Movement speed',gain:0.50}}
+};
+const round2=n=>Math.round(n*100)/100;
+const totalXpUnits=level=>2500*level*(level+3);
+function masteryLevel(xp){let l=Math.max(0,Math.floor((Math.sqrt(9+xp/625)-3)/2));while(totalXpUnits(l+1)<=xp)l++;while(totalXpUnits(l)>xp)l--;return l;}
+function initAbilityMastery(c){
+ if(!Object.hasOwn(c,'abilityMastery'))c.abilityMastery={};
+ const m=c.abilityMastery;if(!m||typeof m!=='object'||Array.isArray(m))throw Error('Invalid ability mastery save; restore backup.');
+ for(const [id,defs] of Object.entries(ABILITY_UPGRADES)){
+  if(!Object.hasOwn(m,id))m[id]={xpUnits:0,ranks:{}};
+  const a=m[id];if(!a||!Number.isSafeInteger(a.xpUnits)||a.xpUnits<0||!a.ranks||typeof a.ranks!=='object'||Array.isArray(a.ranks))throw Error('Invalid ability mastery record; restore backup.');
+  let spent=0;for(const key of Object.keys(defs)){if(!Object.hasOwn(a.ranks,key))a.ranks[key]=0;const rank=a.ranks[key];if(!Number.isSafeInteger(rank)||rank<0)throw Error('Invalid ability rank; restore backup.');spent+=rank;}
+  if(spent>masteryLevel(a.xpUnits))throw Error('Ability mastery ranks exceed earned points; restore backup.');
+ }
+}
+function masterySummary(c,id){const a=c.abilityMastery[id],level=masteryLevel(a.xpUnits);return {level,xp:(a.xpUnits-totalXpUnits(level))/100,nextXp:(totalXpUnits(level+1)-totalXpUnits(level))/100,points:level-Object.keys(ABILITY_UPGRADES[id]).reduce((n,k)=>n+a.ranks[k],0),ranks:{...a.ranks}};}
+function boost(c,id,key){return ABILITY_UPGRADES[id][key].gain*(1-Math.exp(-c.abilityMastery[id].ranks[key]/20));}
+function awardAbilityXp(p,id,amount){if(!p||!Object.hasOwn(ABILITY_UPGRADES,id)||!Number.isFinite(amount)||amount<=0)return false;const a=p.character.abilityMastery[id];const added=Math.round(amount*100);if(!Number.isSafeInteger(a.xpUnits+added)||added<=0)return false;a.xpUnits+=added;return true;}
+
 function saveCharacters(){fs.mkdirSync(path.dirname(charactersFile),{recursive:true});const temp=charactersFile+'.tmp';fs.writeFileSync(temp,JSON.stringify(characters,null,2));fs.renameSync(temp,charactersFile);}
-function publicCharacter(p){return {gold:p.character.gold,mastery:p.character.mastery,damageLevel:p.character.damageLevel,healthLevel:p.character.healthLevel,speedLevel:p.character.speedLevel,...stats(p.character),costs:costs(p.character)};}
+function publicCharacter(p){return {gold:p.character.gold,mastery:p.character.mastery,healthLevel:p.character.healthLevel,maxHp:stats(p.character).maxHp,costs:costs(p.character),abilities:abilitySlots(p)};}
 const SPAWN_X=(SIZE/2+0.5)*32,SPAWN_Y=(SIZE/2+0.5)*32;
 const DUMMY_MASTERY=15;
 
@@ -95,35 +118,54 @@ function combatEvent(type,x,y,amount=0,target=''){combatEvents.push({id:nextComb
 const dummies=[{id:'dummy-1',x:(SIZE/2+5.5)*32,y:(SIZE/2+0.5)*32,hp:100},{id:'dummy-2',x:(SIZE/2+3.5)*32,y:(SIZE/2+4.5)*32,hp:100}];
 let nextProjectile=1;
 const ABILITIES=Object.freeze({
- magic_bolt:{name:'Magic Bolt',kind:'projectile',range:510,speed:650,color:'#2e9cb6',cooldown:c=>stats(c).cooldownMs,damage:c=>stats(c).damage},
- cleave:{name:'Cleave',kind:'arc',range:80,halfAngle:Math.PI/3,color:'#b77b38',cooldown:()=>2200,damage:()=>18},
- dash:{name:'Dash',kind:'dash',range:128,duration:180,color:'#398d72',cooldown:()=>4500}
+ magic_bolt:{name:'Magic Bolt',kind:'projectile',color:'#2e9cb6',range:c=>510*(1+boost(c,'magic_bolt','range')),speed:c=>650*(1+boost(c,'magic_bolt','speed')),cooldown:c=>Math.round(stats(c).cooldownMs*(1-boost(c,'magic_bolt','cooldown'))),damage:c=>round2(stats(c).damage*(1+boost(c,'magic_bolt','damage')))},
+ cleave:{name:'Cleave',kind:'arc',color:'#b77b38',range:c=>80*(1+boost(c,'cleave','range')),halfAngle:c=>Math.PI/3*(1+boost(c,'cleave','arc')),cooldown:c=>Math.round(2200*(1-boost(c,'cleave','cooldown'))),damage:c=>round2(18*(1+boost(c,'cleave','damage')))},
+ dash:{name:'Dash',kind:'dash',color:'#398d72',range:c=>128*(1+boost(c,'dash','range')),speed:c=>128/.18*(1+boost(c,'dash','speed')),cooldown:c=>Math.round(4500*(1-boost(c,'dash','cooldown')))}
 });
 const TEST_LOADOUT=['magic_bolt','cleave','dash'];
-function abilitySlots(p){return TEST_LOADOUT.map(id=>{const a=ABILITIES[id];return {id,name:a.name,color:a.color,cooldownMs:a.cooldown(p.character),remainingMs:Math.max(0,a.cooldown(p.character)-(Date.now()-(p.lastCast[id]??-Infinity)))};});}
-function damageTarget(owner,target,damage,isNpc){
+function attributeValue(c,id,key){const a=ABILITIES[id];if(key==='cooldown')return (a.cooldown(c)/1000).toFixed(3)+'s';if(key==='arc')return round2(a.halfAngle(c)*360/Math.PI)+'°';if(key==='range')return round2(a.range(c)/32)+' tiles';if(key==='speed')return round2(a.speed(c))+' units/s';return String(a.damage(c));}
+function abilitySlots(p){const c=p.character;return TEST_LOADOUT.map(id=>{const a=ABILITIES[id],m=masterySummary(c,id);return {id,name:a.name,color:a.color,cooldownMs:a.cooldown(c),remainingMs:Math.max(0,a.cooldown(c)-(Date.now()-(p.lastCast[id]??-Infinity))),...m,upgrades:Object.entries(ABILITY_UPGRADES[id]).map(([key,v])=>({key,label:v.label,rank:m.ranks[key],value:attributeValue(c,id,key)}))};});}
+function sendProgress(p){saveCharacters();io.to(p.id).emit('character',publicCharacter(p));}
+function damageTarget(owner,target,damage,isNpc,abilityId){
  if(target.hp<=0)return;
- target.hp=Math.max(0,target.hp-damage);
- combatEvent('hit',target.x,target.y,damage,target.id);
- if(target.hp!==0)return;
- combatEvent('death',target.x,target.y,0,target.id);
- if(isNpc){
-  if(owner){owner.character.mastery+=DUMMY_MASTERY;saveCharacters();io.to(owner.id).emit('character',publicCharacter(owner));io.to(owner.id).emit('notice',`NPC defeated! +${DUMMY_MASTERY} General Mastery`);}
-  setTimeout(()=>{target.hp=100;},2500);
- }else{target.hp=stats(target.character).maxHp;target.x=SPAWN_X;target.y=SPAWN_Y;target.dash=null;io.to(target.id).emit('notice','Defeated! Respawned in town.');}
+ const actual=round2(Math.min(target.hp,damage));if(actual<=0)return;
+ target.hp=round2(Math.max(0,target.hp-actual));
+ combatEvent('hit',target.x,target.y,actual,target.id);
+ if(owner){owner.lastCombat={id:target.id,at:Date.now()};awardAbilityXp(owner,abilityId,actual);}
+ if(!isNpc&&owner)target.lastCombat={id:owner.id,at:Date.now()};
+ if(target.hp===0){
+  combatEvent('death',target.x,target.y,0,target.id);
+  if(isNpc){
+   if(owner){owner.character.mastery+=DUMMY_MASTERY;io.to(owner.id).emit('notice',`NPC defeated! +${DUMMY_MASTERY} General Mastery`);}
+   setTimeout(()=>{target.hp=100;},2500);
+  }else{target.hp=stats(target.character).maxHp;target.x=SPAWN_X;target.y=SPAWN_Y;target.dash=null;target.lastCombat=null;io.to(target.id).emit('notice','Defeated! Respawned in town.');}
+ }
+ if(owner)sendProgress(owner);
 }
 function clearPath(x,y,tx,ty){const n=Math.max(1,Math.ceil(Math.hypot(tx-x,ty-y)/8));for(let i=1;i<=n;i++)if(blocked(x+(tx-x)*i/n,y+(ty-y)*i/n))return false;return true;}
+function liveCombatTarget(p){const v=p.lastCombat;if(!v||Date.now()-v.at>8000)return null;const t=dummies.find(d=>d.id===v.id)||players.get(v.id);return t&&t!==p&&t.hp>0?t:null;}
 function executeAbility(p,id,angle){
- const a=ABILITIES[id],vx=Math.cos(angle),vy=Math.sin(angle);
- if(a.kind==='projectile'){projectiles.push({id:nextProjectile++,abilityId:id,owner:p.id,x:p.x+vx*20,y:p.y+vy*20,vx:vx*a.speed,vy:vy*a.speed,distance:0,damage:a.damage(p.character),range:a.range});}
+ const a=ABILITIES[id],c=p.character,vx=Math.cos(angle),vy=Math.sin(angle),range=a.range(c);
+ if(a.kind==='projectile'){const speed=a.speed(c);projectiles.push({id:nextProjectile++,abilityId:id,owner:p.id,x:p.x+vx*20,y:p.y+vy*20,vx:vx*speed,vy:vy*speed,distance:0,damage:a.damage(c),range});}
  else if(a.kind==='arc'){
-  combatEvents.push({id:nextCombatEvent++,type:'cleave',x:p.x,y:p.y,angle,range:a.range,halfAngle:a.halfAngle});
-  const inArc=t=>{const dx=t.x-p.x,dy=t.y-p.y,d=Math.hypot(dx,dy);return d<=a.range&&(d===0||(dx*vx+dy*vy)/d>=Math.cos(a.halfAngle))&&clearPath(p.x,p.y,t.x,t.y);};
-  for(const d of dummies)if(inArc(d))damageTarget(p,d,a.damage(p.character),true);
-  for(const other of players.values())if(other!==p&&inArc(other))damageTarget(p,other,a.damage(p.character),false);
- }else if(a.kind==='dash'){p.dash={vx,vy,remaining:a.range,speed:a.range/(a.duration/1000)};}
+  const halfAngle=a.halfAngle(c);
+  combatEvents.push({id:nextCombatEvent++,type:'cleave',x:p.x,y:p.y,angle,range,halfAngle});
+  const inArc=t=>{const dx=t.x-p.x,dy=t.y-p.y,d=Math.hypot(dx,dy);return d<=range&&(d===0||(dx*vx+dy*vy)/d>=Math.cos(halfAngle))&&clearPath(p.x,p.y,t.x,t.y);};
+  for(const d of dummies)if(inArc(d))damageTarget(p,d,a.damage(c),true,id);
+  for(const other of players.values())if(other!==p&&inArc(other))damageTarget(p,other,a.damage(c),false,id);
+ }else if(a.kind==='dash'){
+  const target=liveCombatTarget(p);
+  p.dash={vx,vy,remaining:range,speed:a.speed(c),startX:p.x,startY:p.y,targetId:target?.id,startDistance:target?Math.hypot(p.x-target.x,p.y-target.y):Infinity,startVisible:target?clearPath(p.x,p.y,target.x,target.y):false};
+ }
 }
-function advanceDash(p,dt){const d=p.dash;if(!d)return false;const distance=Math.min(d.remaining,d.speed*dt),n=Math.max(1,Math.ceil(distance/4));for(let i=0;i<n;i++){const x=p.x+d.vx*distance/n,y=p.y+d.vy*distance/n;if(!validPosition(x,y)){p.dash=null;return true;}p.x=x;p.y=y;}d.remaining-=distance;if(d.remaining<=0.001)p.dash=null;return true;}
+function finishDash(p,d){
+ p.dash=null;
+ const t=liveCombatTarget(p);if(!t||t.id!==d.targetId)return;
+ const moved=Math.hypot(p.x-d.startX,p.y-d.startY),endDistance=Math.hypot(p.x-t.x,p.y-t.y);
+ const near=(d.startVisible&&d.startDistance<=192)||(endDistance<=192&&clearPath(p.x,p.y,t.x,t.y));
+ if(moved>=64&&near&&Math.abs(endDistance-d.startDistance)>=32&&awardAbilityXp(p,'dash',10))sendProgress(p);
+}
+function advanceDash(p,dt){const d=p.dash;if(!d)return false;const distance=Math.min(d.remaining,d.speed*dt),n=Math.max(1,Math.ceil(distance/4));for(let i=0;i<n;i++){const x=p.x+d.vx*distance/n,y=p.y+d.vy*distance/n;if(!validPosition(x,y)){finishDash(p,d);return true;}p.x=x;p.y=y;}d.remaining-=distance;if(d.remaining<=0.001)finishDash(p,d);return true;}
 
 const SPEED = 185;
 const TILE=32;
@@ -147,8 +189,9 @@ io.on('connection',socket=>{
   }
   // Legacy records lack mastery. Persist both balances together to prevent repeat conversion.
   if(!Object.hasOwn(saved,'mastery')){character.mastery=character.gold;character.gold=0;}
+  initAbilityMastery(character);
   const st=stats(character);
-  p={id:socket.id,accountId,username:account.username,character,x:SPAWN_X,y:SPAWN_Y,angle:0,color:`hsl(${Math.floor(Math.random()*360)} 75% 58%)`,hp:st.maxHp,lastCast:{},dash:null,input:{x:0,y:0}};
+  p={id:socket.id,accountId,username:account.username,character,x:SPAWN_X,y:SPAWN_Y,angle:0,color:`hsl(${Math.floor(Math.random()*360)} 75% 58%)`,hp:st.maxHp,lastCast:{},dash:null,lastCombat:null,input:{x:0,y:0}};
   characters[accountId]=character;
   saveCharacters();
   players.set(socket.id,p);
@@ -178,13 +221,15 @@ io.on('connection',socket=>{
   socket.emit('abilityCast',{slot:v.slot,cooldownMs:a.cooldown(p.character)});
  });
  socket.on('upgrade',v=>{
-  if(!p||!['damage','health','speed'].includes(v?.stat))return;
-  const c=p.character,price=costs(c)[v.stat];
-  const key={damage:'damageLevel',health:'healthLevel',speed:'speedLevel'}[v.stat];
-  if(c.mastery<price||c[key]>=18){socket.emit('notice',c[key]>=18?'Upgrade cap reached.':'Not enough General Mastery.');return;}
-  c.mastery-=price;c[key]++;
-  if(v.stat==='health')p.hp+=10;
-  saveCharacters();socket.emit('character',publicCharacter(p));
+  if(!p||v?.stat!=='health')return;
+  const c=p.character,price=costs(c).health;
+  if(c.mastery<price||c.healthLevel>=18){socket.emit('notice',c.healthLevel>=18?'Upgrade cap reached.':'Not enough General Mastery.');return;}
+  c.mastery-=price;c.healthLevel++;p.hp+=10;sendProgress(p);
+ });
+ socket.on('upgradeAbility',v=>{
+  if(!p||!v||typeof v.id!=='string'||typeof v.key!=='string'||!Object.hasOwn(ABILITY_UPGRADES,v.id)||!Object.hasOwn(ABILITY_UPGRADES[v.id],v.key))return;
+  const c=p.character;if(masterySummary(c,v.id).points<1){socket.emit('notice','Not enough Ability Mastery points.');return;}
+  c.abilityMastery[v.id].ranks[v.key]++;sendProgress(p);
  });
  socket.on('disconnect',()=>{if(p)players.delete(socket.id);});
 });
@@ -195,9 +240,9 @@ let previous=Date.now();setInterval(()=>{const now=Date.now(),dt=Math.min((now-p
  for(let j=0;j<steps&&!hit;j++){
   a.x+=a.vx*dt/steps;a.y+=a.vy*dt/steps;a.distance+=Math.hypot(a.vx,a.vy)*dt/steps;
   if(blocked(a.x,a.y)){hit=true;break;}
-  for(const d of dummies){if(d.hp>0&&Math.hypot(a.x-d.x,a.y-d.y)<18){damageTarget(players.get(a.owner),d,a.damage,true);hit=true;break;}}
+  for(const d of dummies){if(d.hp>0&&Math.hypot(a.x-d.x,a.y-d.y)<18){damageTarget(players.get(a.owner),d,a.damage,true,a.abilityId);hit=true;break;}}
   if(hit)break;
-  for(const other of players.values()){if(other.id!==a.owner&&Math.hypot(a.x-other.x,a.y-other.y)<16){damageTarget(players.get(a.owner),other,a.damage,false);hit=true;break;}}
+  for(const other of players.values()){if(other.id!==a.owner&&Math.hypot(a.x-other.x,a.y-other.y)<16){damageTarget(players.get(a.owner),other,a.damage,false,a.abilityId);hit=true;break;}}
  }
  if(hit||a.distance>=a.range)projectiles.splice(i,1);
 }
