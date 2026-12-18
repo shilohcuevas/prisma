@@ -52,4 +52,4 @@ Version labels below distinguish **released public builds** from experiments. Da
 - Persistent learned starter abilities and assignable three-slot loadouts; empty slots, swapping, retained mastery and ability-keyed cooldowns.
 - Movable persistent player spawn anchor with configurable randomized land spawn radius and visible ability-swap ring; role-checked editor controls and protection of last valid spawn tile.
 - No PvP immunity or automatic relocation of existing living players; NPC anchors remain Stage 7.
-- Local acceptance pending; no production deployment.
+- All 16 local acceptance tests passed (developer reported December 18, 2026); Stage 6 core milestones total 54/54 reported local tests. No production deployment.
