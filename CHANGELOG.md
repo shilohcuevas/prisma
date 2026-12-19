@@ -71,3 +71,8 @@ Version labels below distinguish **released public builds** from experiments. Da
 - Proposed Stages 9–15 and provisional content targets documented; Stage 9 design discussion precedes implementation.
 - 0.2.0 Foundations checkpoint `c98a8f6` retains 90/90 developer-reported local acceptance results across Stages 6–8.
 - Documentation only; no package version bump, source change, save migration, merge or deployment. Release-readiness gates remain outstanding.
+
+## 0.3.0 development — Stage 9A–9B (unreleased)
+- Species-aware NPC anchors, Wolf pursuit and telegraphed melee bite, target retention, leash and return/reset, shared player damage and respawn.
+- Existing bunny behavior, character progression, world and anchor schema retained; no automatic wolf placement.
+- Wolf stats provisional; distinct Goblin/Golem attack designs pending. Local acceptance pending; no deployment.
