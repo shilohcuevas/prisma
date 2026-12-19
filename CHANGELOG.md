@@ -53,3 +53,9 @@ Version labels below distinguish **released public builds** from experiments. Da
 - Movable persistent player spawn anchor with configurable randomized land spawn radius and visible ability-swap ring; role-checked editor controls and protection of last valid spawn tile.
 - No PvP immunity or automatic relocation of existing living players; NPC anchors remain Stage 7.
 - All 16 local acceptance tests passed (developer reported December 18, 2026); Stage 6 core milestones total 54/54 reported local tests. No production deployment.
+
+## 0.2.0 development — Stage 7A–7B (unreleased)
+- Server-authoritative bunny wildlife: idle/alert hopping, player centroid escape cone, swept land collision and synchronized rendering.
+- Persistent configurable bunny habitats using shared circular anchor geometry; authorized editor add/move/save/delete, per-animal respawn deadlines and population caps.
+- Existing NPC combat and mastery integration, training dummies and player spawn retained; no automatic habitat placement.
+- Local acceptance and 7C verification pending; no production deployment.
