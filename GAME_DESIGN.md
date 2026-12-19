@@ -61,5 +61,8 @@ Planned permanent username/password accounts with server-side identity, persiste
 
 **Land claims are deferred.** A gold-funded physical claim structure is a tentative idea, not a finalized rule.
 
+## Stage 8 interface direction (December 18, 2026)
+Developer prioritizes GUI/HUD usability over sprite, player or voxel artwork. Stage 8 first pass: upper-left character health and currency, upper-right minimap, bottom-center ability cards with slot binding, name, mastery level and cooldown, lower-left navigation, Escape game menu with account actions and control reference, optional F3 diagnostics (browser-local preference), consistent dark panels, grouped mastery/character sections and collapsible editor anchor tools. World rendering and gameplay rules remain unchanged; menus pause local input but do not pause the multiplayer world or confer immunity. Existing keyboard and mouse controls preserved. Desktop keyboard/mouse remains primary; narrow/short viewport layout is provisional. No shop/inventory implementation or art overhaul in this pass.
+
 ## Design priorities
 Performance and secure persistence first; then tools that enable the team to create content; then progression and wildlife; then broader sandbox systems. Avoid adding mechanics merely because they are possible.
