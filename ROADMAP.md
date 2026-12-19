@@ -56,10 +56,10 @@
 - [ ] Future: occasional NPC item drops and sale for gold, mana/stamina systems and expanded ability library.
 
 ## Stage 7 — Bunny wildlife and spawn anchors
-**Status:** Design direction approved; implementation follows Stage 6.
-- [ ] 7A: Bunny lifecycle and server-authoritative idle/hop behavior implemented with terrain collision and multiplayer state; local acceptance pending.
-- [ ] 7B: Persistent bunny anchors and editor place/move/configure/delete implemented with shared player-anchor geometry; local acceptance pending.
-- [ ] 7C: Integrate General Mastery kill rewards and effective-use Ability Mastery; verify population accounting, respawn, permissions, persistence, collision and multiplayer performance.
+**Status:** Core wildlife and habitat implementation complete in developer-reported local testing on December 18, 2026; all 21 acceptance tests passed. Balance and production-scale verification remain open.
+- [x] 7A: Bunny lifecycle and server-authoritative idle/hop behavior with terrain collision and multiplayer state; all six reported local behavior tests passed.
+- [x] 7B: Persistent bunny anchors and editor place/move/configure/delete with shared player-anchor geometry; all nine reported local anchor tests passed.
+- [x] 7C: General Mastery kill rewards and effective-use Ability Mastery integrated; all six reported local integration tests passed, including combat, both mastery systems, multiplayer, regression and performance.
 - [ ] Confirm test parameters, movement boundary/return behavior and existing NPC handling when anchors move or are deleted. See GAME_DESIGN.md.
 
 ## Stage 8 — GUI consistency
@@ -75,7 +75,7 @@ Crafting, farming, housing, guilds, land claims, siege/raiding, player economy, 
 - At the start of a development session, read this roadmap and [development backlog](PRISMA_DEVELOPMENT_BACKLOG.md), verify the branch and latest commit, and inspect relevant code before proposing changes.
 - Local uncommitted or unpushed changes, test results and Render runtime data are not visible through GitHub; confirm these with the developer as needed.
 - Record decisions and test results in the relevant documentation; distinguish reported local tests from production verification. Do not deploy, merge to main, or modify persistent data without explicit approval.
-- Production security review and deployment remain outstanding. Stage 6 core implementation passed all 54 reported local acceptance tests; Stage 7 wildlife and NPC spawn anchors is next. Balance, acquisition, respec and production review remain open.
+- Production security review and deployment remain outstanding. Stages 6–7 core implementation passed all 75 reported local acceptance tests. Stage 8 GUI consistency is next; balance, acquisition, respec, wildlife refinements and production review remain open.
 
 ## Release gate for every feature
 Local behavior correct; no regressions to movement/combat/saves; FPS measured at maximum zoom; multiplayer smoke test; backup and rollback available; documentation and changelog updated.
