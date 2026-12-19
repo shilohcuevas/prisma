@@ -129,6 +129,58 @@ const combatEvents=[];
 let nextCombatEvent=1;
 function combatEvent(type,x,y,amount=0,target=''){combatEvents.push({id:nextCombatEvent++,type,x,y,amount,target});if(combatEvents.length>80)combatEvents.shift();}
 const dummies=[{id:'dummy-1',x:(SIZE/2+5.5)*32,y:(SIZE/2+0.5)*32,hp:100},{id:'dummy-2',x:(SIZE/2+3.5)*32,y:(SIZE/2+4.5)*32,hp:100}];
+// NPC anchor configuration persists; individual animals are transient runtime entities.
+const NPC_SPECIES=Object.freeze({bunny:{hp:30,mastery:15,awareness:640,hopMin:64,hopMax:128,hopMs:250,intervalMs:1000}});
+const MAX_NPC_ANCHORS=20,MAX_WILDLIFE=300;
+function validNpcAnchor(a){return !!a&&typeof a.id==='string'&&/^npc-[a-f0-9-]{36}$/.test(a.id)&&a.kind==='npc'&&Object.hasOwn(NPC_SPECIES,a.species)&&Number.isInteger(a.x)&&Number.isInteger(a.y)&&a.x>=0&&a.y>=0&&a.x<SIZE&&a.y<SIZE&&Number.isInteger(a.radius)&&a.radius>=1&&a.radius<=48&&Number.isInteger(a.population)&&a.population>=1&&a.population<=50&&Number.isInteger(a.respawnMs)&&a.respawnMs>=1000&&a.respawnMs<=300000;}
+function validNpcAnchors(list){return Array.isArray(list)&&list.length<=MAX_NPC_ANCHORS&&list.every(validNpcAnchor)&&new Set(list.map(a=>a.id)).size===list.length&&list.reduce((n,a)=>n+a.population,0)<=MAX_WILDLIFE;}
+if(!Object.hasOwn(anchors,'npc'))anchors.npc=[];
+if(!validNpcAnchors(anchors.npc))throw Error('Invalid NPC anchors; restore backup.');
+const wildlife=new Map(),habitats=new Map();
+let npcSerial=0;
+function npcList(){return [...dummies,...wildlife.values()];}
+function npcPositionValid(x,y){return validPosition(x,y)&&world.tiles[Math.floor(y/32)]?.[Math.floor(x/32)]!==2;}
+function hopPathValid(x,y,tx,ty){const n=Math.max(1,Math.ceil(Math.hypot(tx-x,ty-y)/4));for(let i=1;i<=n;i++)if(!npcPositionValid(x+(tx-x)*i/n,y+(ty-y)*i/n))return false;return true;}
+function chooseHop(n,nearby,rng=Math.random){
+ if(!nearby.length)return null;
+ const def=NPC_SPECIES[n.species],cx=nearby.reduce((v,p)=>v+p.x,0)/nearby.length,cy=nearby.reduce((v,p)=>v+p.y,0)/nearby.length;
+ const dx=n.x-cx,dy=n.y-cy,base=Math.hypot(dx,dy)<.001?rng()*Math.PI*2:Math.atan2(dy,dx);
+ for(let i=0;i<12;i++){const angle=base+(rng()-.5)*Math.PI/2,dist=def.hopMin+rng()*(def.hopMax-def.hopMin),x=n.x+Math.cos(angle)*dist,y=n.y+Math.sin(angle)*dist;if(hopPathValid(n.x,n.y,x,y))return {x,y,angle};}
+ return null;
+}
+function advanceNpc(n,now,dt){
+ if(n.hop){const h=n.hop,elapsed=Math.min(h.duration,h.elapsed+dt*1000),f=elapsed/h.duration,x=h.x+(h.tx-h.x)*f,y=h.y+(h.ty-h.y)*f;if(!hopPathValid(n.x,n.y,x,y)){n.hop=null;return;}n.x=x;n.y=y;h.elapsed=elapsed;if(elapsed>=h.duration)n.hop=null;return;}
+ if(now<n.nextHop)return;
+ const def=NPC_SPECIES[n.species],nearby=[...players.values()].filter(p=>p.hp>0&&Math.hypot(p.x-n.x,p.y-n.y)<=def.awareness);
+ if(!nearby.length){n.nextHop=now+100;return;}
+ n.nextHop=now+def.intervalMs;
+ const dest=chooseHop(n,nearby);if(dest){n.angle=dest.angle;n.hop={x:n.x,y:n.y,tx:dest.x,ty:dest.y,elapsed:0,duration:def.hopMs};}
+}
+function addHabitat(a){habitats.set(a.id,{due:Array(a.population).fill(0),retryAt:0});}
+function removeHabitat(id){for(const [key,n] of wildlife)if(n.anchorId===id)wildlife.delete(key);habitats.delete(id);}
+function spawnNpc(a,now){
+ const candidates=anchorCandidates(a).filter(pos=>![...wildlife.values()].some(n=>Math.hypot(n.x-pos.x,n.y-pos.y)<24)&&!dummies.some(n=>n.hp>0&&Math.hypot(n.x-pos.x,n.y-pos.y)<24));
+ if(!candidates.length)return false;
+ const preferred=candidates.filter(pos=>![...players.values()].some(p=>Math.hypot(p.x-pos.x,p.y-pos.y)<96));
+ const pool=preferred.length?preferred:candidates,pos=pool[Math.floor(Math.random()*pool.length)],def=NPC_SPECIES[a.species];
+ const id='wildlife-'+(++npcSerial);wildlife.set(id,{id,anchorId:a.id,species:a.species,...pos,hp:def.hp,maxHp:def.hp,angle:Math.random()*Math.PI*2,nextHop:now+Math.random()*def.intervalMs,hop:null});return true;
+}
+function tickWildlife(now,dt){
+ for(const n of wildlife.values())advanceNpc(n,now,dt);
+ for(const a of anchors.npc){
+  const h=habitats.get(a.id);if(now<h.retryAt||!h.due.length)continue;
+  // Limit spawn work to one animal per habitat per 100 ms.
+  const index=h.due.findIndex(t=>t<=now);if(index<0)continue;
+  h.retryAt=now+100;
+  if(spawnNpc(a,now))h.due.splice(index,1);else h.retryAt=now+1000;
+ }
+}
+function defeatNpc(n,now){if(!wildlife.delete(n.id))return;const a=anchors.npc.find(a=>a.id===n.anchorId),h=habitats.get(n.anchorId);if(a&&h)h.due.push(now+a.respawnMs);}
+function sendNpcAnchors(socket){socket.emit('npcAnchors',anchors.npc);}
+function broadcastNpcAnchors(){for(const p of players.values())if(canManageAnchors(p))io.to(p.id).emit('npcAnchors',anchors.npc);}
+function commitNpcAnchors(next){saveJson(anchorFile,{...anchors,npc:next});anchors.npc=next;broadcastNpcAnchors();}
+for(const a of anchors.npc)addHabitat(a);
+
 let nextProjectile=1;
 const ABILITIES=Object.freeze({
  magic_bolt:{name:'Magic Bolt',kind:'projectile',color:'#2e9cb6',range:c=>510*(1+boost(c,'magic_bolt','range')),speed:c=>650*(1+boost(c,'magic_bolt','speed')),cooldown:c=>Math.round(stats(c).cooldownMs*(1-boost(c,'magic_bolt','cooldown'))),damage:c=>round2(stats(c).damage*(1+boost(c,'magic_bolt','damage')))},
@@ -158,14 +210,15 @@ function damageTarget(owner,target,damage,isNpc,abilityId){
  if(target.hp===0){
   combatEvent('death',target.x,target.y,0,target.id);
   if(isNpc){
-   if(owner){owner.character.mastery+=DUMMY_MASTERY;io.to(owner.id).emit('notice',`NPC defeated! +${DUMMY_MASTERY} General Mastery`);}
-   setTimeout(()=>{target.hp=100;},2500);
+   const reward=target.species?NPC_SPECIES[target.species].mastery:DUMMY_MASTERY;
+   if(owner){owner.character.mastery+=reward;io.to(owner.id).emit('notice',`NPC defeated! +${reward} General Mastery`);}
+   if(target.species)defeatNpc(target,Date.now());else setTimeout(()=>{target.hp=100;},2500);
   }else{target.hp=stats(target.character).maxHp;Object.assign(target,spawnPosition());target.input={x:0,y:0};target.dash=null;target.lastCombat=null;io.to(target.id).emit('notice','Defeated! Respawned at player spawn.');}
  }
  if(owner)sendProgress(owner);
 }
 function clearPath(x,y,tx,ty){const n=Math.max(1,Math.ceil(Math.hypot(tx-x,ty-y)/8));for(let i=1;i<=n;i++)if(blocked(x+(tx-x)*i/n,y+(ty-y)*i/n))return false;return true;}
-function liveCombatTarget(p){const v=p.lastCombat;if(!v||Date.now()-v.at>8000)return null;const t=dummies.find(d=>d.id===v.id)||players.get(v.id);return t&&t!==p&&t.hp>0?t:null;}
+function liveCombatTarget(p){const v=p.lastCombat;if(!v||Date.now()-v.at>8000)return null;const t=wildlife.get(v.id)||dummies.find(d=>d.id===v.id)||players.get(v.id);return t&&t!==p&&t.hp>0?t:null;}
 function executeAbility(p,id,angle){
  const a=ABILITIES[id],c=p.character,vx=Math.cos(angle),vy=Math.sin(angle),range=a.range(c);
  if(a.kind==='projectile'){const speed=a.speed(c);projectiles.push({id:nextProjectile++,abilityId:id,owner:p.id,x:p.x+vx*20,y:p.y+vy*20,vx:vx*speed,vy:vy*speed,distance:0,damage:a.damage(c),range});}
@@ -173,7 +226,7 @@ function executeAbility(p,id,angle){
   const halfAngle=a.halfAngle(c);
   combatEvents.push({id:nextCombatEvent++,type:'cleave',x:p.x,y:p.y,angle,range,halfAngle});
   const inArc=t=>{const dx=t.x-p.x,dy=t.y-p.y,d=Math.hypot(dx,dy);return d<=range&&(d===0||(dx*vx+dy*vy)/d>=Math.cos(halfAngle))&&clearPath(p.x,p.y,t.x,t.y);};
-  for(const d of dummies)if(inArc(d))damageTarget(p,d,a.damage(c),true,id);
+  for(const d of npcList())if(inArc(d))damageTarget(p,d,a.damage(c),true,id);
   for(const other of players.values())if(other!==p&&inArc(other))damageTarget(p,other,a.damage(c),false,id);
  }else if(a.kind==='dash'){
   const target=liveCombatTarget(p);
@@ -218,7 +271,7 @@ io.on('connection',socket=>{
   saveCharacters();
   players.set(socket.id,p);
   socket.emit('worldSnapshot',world);
-  socket.emit('spawnZone',spawnZone());if(canManageAnchors(p))socket.emit('playerAnchor',anchors.player);
+  socket.emit('spawnZone',spawnZone());if(canManageAnchors(p)){socket.emit('playerAnchor',anchors.player);sendNpcAnchors(socket);}
    socket.emit('welcome',{id:socket.id,character:publicCharacter(p),abilities:abilitySlots(p),account:publicAccount(account)});
  });
  socket.on('editTile',v=>{
@@ -249,7 +302,24 @@ io.on('connection',socket=>{
   const next=assignSlot(p.character,v.slot,v.id);if(!next){socket.emit('notice','Invalid ability assignment.');return;}
   p.character.loadout=next;sendProgress(p);
  });
- socket.on('getPlayerAnchor',()=>{if(canManageAnchors(p))socket.emit('playerAnchor',anchors.player);});
+ socket.on('getPlayerAnchor',()=>{if(canManageAnchors(p)){socket.emit('playerAnchor',anchors.player);sendNpcAnchors(socket);}});
+ socket.on('setNpcAnchor',v=>{
+  if(!canManageAnchors(p)){socket.emit('notice','Creative Editor permission required.');return;}
+  if(!v||typeof v!=='object')return;
+  const old=v.id===null?null:anchors.npc.find(a=>a.id===v.id);
+  if(v.id!==null&&!old){socket.emit('notice','Unknown NPC anchor.');return;}
+  const next={id:old?.id||'npc-'+randomUUID(),kind:'npc',species:'bunny',x:v.x,y:v.y,radius:v.radius,population:v.population,respawnMs:v.respawnMs};
+  const list=old?anchors.npc.map(a=>a.id===old.id?next:a):[...anchors.npc,next];
+  if(!validNpcAnchors(list)||!anchorCandidates(next).length){socket.emit('notice','Invalid bunny anchor, no valid land, or population limit exceeded.');return;}
+  commitNpcAnchors(list);
+  if(old){removeHabitat(old.id);}addHabitat(next);
+  socket.emit('notice','Bunny anchor saved; habitat repopulating.');
+ });
+ socket.on('deleteNpcAnchor',v=>{
+  if(!canManageAnchors(p)){socket.emit('notice','Creative Editor permission required.');return;}
+  const a=anchors.npc.find(a=>a.id===v?.id);if(!a)return;
+  commitNpcAnchors(anchors.npc.filter(n=>n.id!==a.id));removeHabitat(a.id);socket.emit('notice','Bunny anchor removed.');
+ });
  socket.on('setPlayerAnchor',v=>{
   if(!canManageAnchors(p)){socket.emit('notice','Creative Editor permission required.');return;}
   const next={id:'player-spawn',kind:'player',x:v?.x,y:v?.y,radius:v?.radius,swapRadius:v?.swapRadius};
@@ -269,19 +339,19 @@ io.on('connection',socket=>{
  });
  socket.on('disconnect',()=>{if(p)players.delete(socket.id);});
 });
-let previous=Date.now();setInterval(()=>{const now=Date.now(),dt=Math.min((now-previous)/1000,0.05);previous=now;for(const p of players.values()){if(advanceDash(p,dt))continue;let {x,y}=p.input;const length=Math.hypot(x,y);if(length>1){x/=length;y/=length;}const tile=world.tiles[Math.floor(p.y/TILE)]?.[Math.floor(p.x/TILE)];const speed=SPEED*(tile===2?0.45:1);moveAxis(p,'x',x*speed*dt);moveAxis(p,'y',y*speed*dt);}for(let i=projectiles.length-1;i>=0;i--){
+let previous=Date.now();setInterval(()=>{const now=Date.now(),dt=Math.min((now-previous)/1000,0.05);previous=now;for(const p of players.values()){if(advanceDash(p,dt))continue;let {x,y}=p.input;const length=Math.hypot(x,y);if(length>1){x/=length;y/=length;}const tile=world.tiles[Math.floor(p.y/TILE)]?.[Math.floor(p.x/TILE)];const speed=SPEED*(tile===2?0.45:1);moveAxis(p,'x',x*speed*dt);moveAxis(p,'y',y*speed*dt);}tickWildlife(now,dt);const targets=npcList();for(let i=projectiles.length-1;i>=0;i--){
  const a=projectiles[i];
  let hit=false;
  const steps=Math.max(1,Math.ceil(Math.hypot(a.vx,a.vy)*dt/8));
  for(let j=0;j<steps&&!hit;j++){
   a.x+=a.vx*dt/steps;a.y+=a.vy*dt/steps;a.distance+=Math.hypot(a.vx,a.vy)*dt/steps;
   if(blocked(a.x,a.y)){hit=true;break;}
-  for(const d of dummies){if(d.hp>0&&Math.hypot(a.x-d.x,a.y-d.y)<18){damageTarget(players.get(a.owner),d,a.damage,true,a.abilityId);hit=true;break;}}
+  for(const d of targets){if(d.hp>0&&Math.hypot(a.x-d.x,a.y-d.y)<18){damageTarget(players.get(a.owner),d,a.damage,true,a.abilityId);hit=true;break;}}
   if(hit)break;
   for(const other of players.values()){if(other.id!==a.owner&&Math.hypot(a.x-other.x,a.y-other.y)<16){damageTarget(players.get(a.owner),other,a.damage,false,a.abilityId);hit=true;break;}}
  }
  if(hit||a.distance>=a.range)projectiles.splice(i,1);
 }
-io.emit('state',{players:Array.from(players.values(),({id,username,x,y,angle,color,hp,character})=>({id,username,x,y,angle,color,hp,maxHp:stats(character).maxHp})),projectiles,dummies,combatEvents:combatEvents.splice(0)});},1000/30);
+io.emit('state',{players:Array.from(players.values(),({id,username,x,y,angle,color,hp,character})=>({id,username,x,y,angle,color,hp,maxHp:stats(character).maxHp})),projectiles,dummies,wildlife:[...wildlife.values()].map(({id,species,x,y,hp,maxHp,angle,hop})=>({id,species,x,y,hp,maxHp,angle,hopping:!!hop})),combatEvents:combatEvents.splice(0)});},1000/30);
 if(!anchorCandidates(anchors.player).length)throw Error('No valid player spawn tile; restore or repair terrain before starting.');
 const PORT=Number(process.env.PORT)||3000;server.listen(PORT,'0.0.0.0',()=>console.log(`Prisma 0.2.0 listening on port ${PORT}; save directory: ${dataDir}`));
