@@ -65,3 +65,9 @@ Version labels below distinguish **released public builds** from experiments. Da
 - Grouped mastery/character panels, collapsible editor anchor tools and common visual styles.
 - Existing controls, sprites, terrain, combat and save schema preserved; no server changes.
 - All 15 developer-reported local acceptance tests passed December 18, 2026, including resizing, input, multiplayer and FPS. Stages 6–8 total 90/90 reported local tests. Broader accessibility and production validation remain pending; no production deployment.
+
+## 0.3.0 — Adventure Alpha planning (unreleased)
+- Development direction approved December 18, 2026: guided early adventure, specialized midgame progression/discovery, player-driven late-game guilds and PvP.
+- Proposed Stages 9–15 and provisional content targets documented; Stage 9 design discussion precedes implementation.
+- 0.2.0 Foundations checkpoint `c98a8f6` retains 90/90 developer-reported local acceptance results across Stages 6–8.
+- Documentation only; no package version bump, source change, save migration, merge or deployment. Release-readiness gates remain outstanding.
