@@ -63,9 +63,9 @@
 - [ ] Confirm test parameters, movement boundary/return behavior and existing NPC handling when anchors move or are deleted. See GAME_DESIGN.md.
 
 ## Stage 8 — GUI consistency
-- [ ] Visual language and menu hierarchy
-- [ ] HUD, ability, character, map, shop, account, settings screens
-- [ ] Accessibility, screen sizes, rendering benchmarks
+- [ ] 8A: Unified visual language and HUD (character, health, currency, bottom-center abilities, minimap); initial implementation committed, local acceptance pending.
+- [ ] 8B–8D: Character/mastery grouping, Escape menu, account controls, optional F3 diagnostics and collapsible editor sections; initial implementation committed, local acceptance and refinement pending.
+- [ ] 8E: Keyboard usability, viewport sizes, rendering benchmarks and multiplayer regression. Shop/inventory and sprite/voxel artwork deferred.
 
 ## Deferred
 Crafting, farming, housing, guilds, land claims, siege/raiding, player economy, equipment, more abilities, east/west map expansion, regional server deployments.
