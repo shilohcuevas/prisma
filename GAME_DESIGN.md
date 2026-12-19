@@ -1,9 +1,23 @@
 # Prisma — Game Design Document
 
-**Status:** Design baseline, updated December 11, 2026. A design decision does not mean the feature is implemented.
+**Status:** Design baseline, updated December 18, 2026. A design decision does not mean the feature is implemented.
 
 ## Vision
 Seafight-style competitive PvP progression first; later Minecraft-like gathering, crafting, construction, settlements, and player economy. The game should be enjoyable before sandbox complexity is added.
+
+## Long-term gameplay philosophy (agreed December 18, 2026)
+**Early game — Adventure.** Guided introductory adventure naturally teaches every available major gameplay mechanic. Frequent rewards, discoveries and meaningful milestones; a significant achievement marks transition into midgame.
+
+**Midgame — Progression and Discovery.** Slower, increasingly specialized character progression with diminishing returns on character and ability mastery. Freedom to pursue personal ambitions, hidden locations, rare encounters, easter eggs and undocumented discoveries; less developer-directed gameplay.
+
+**Late game — Guilds and PvP.** Player-driven objectives and competition through guilds, alliances, rivalries, territorial control and collective economic and military power. Continued individual progression without unreasonable power disparities. Guild implementation remains deferred.
+
+## Adventure Alpha quest book (proposed)
+- Adventure Book: finite introductory objectives teaching game mechanics.
+- Achievements: long-term accomplishments.
+- Discovery Journal: records personal discoveries without revealing undiscovered secrets.
+
+Quest structure, specific content, rewards, achievement marking the midgame transition and implementation require developer approval. See ROADMAP.md for provisional Stage 9–15 targets. Keep General Mastery, Ability Mastery and gold distinct; preserve persistent worlds and characters; reuse existing infrastructure and prioritize gameplay over art. No deployment or world expansion approved.
 
 ## World
 One shared persistent world on one authoritative server initially. World generation occurs once; player and administrator changes should persist across sessions and restarts. The world should evolve through gameplay, not periodic wipes.
