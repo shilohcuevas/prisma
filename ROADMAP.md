@@ -57,8 +57,8 @@
 
 ## Stage 7 — Bunny wildlife and spawn anchors
 **Status:** Design direction approved; implementation follows Stage 6.
-- [ ] 7A: Reusable server-authoritative NPC lifecycle, bunny idle/alert/hop behavior, randomized 90-degree escape cone away from nearby player centroid, terrain collision and multiplayer synchronization.
-- [ ] 7B: Persistent tile-aligned spawn anchors with circular randomized valid spawn positions, configurable species/radius/population/respawn, authorized editor-only markers and place/move/delete controls; preserve underlying terrain.
+- [ ] 7A: Bunny lifecycle and server-authoritative idle/hop behavior implemented with terrain collision and multiplayer state; local acceptance pending.
+- [ ] 7B: Persistent bunny anchors and editor place/move/configure/delete implemented with shared player-anchor geometry; local acceptance pending.
 - [ ] 7C: Integrate General Mastery kill rewards and effective-use Ability Mastery; verify population accounting, respawn, permissions, persistence, collision and multiplayer performance.
 - [ ] Confirm test parameters, movement boundary/return behavior and existing NPC handling when anchors move or are deleted. See GAME_DESIGN.md.
 
