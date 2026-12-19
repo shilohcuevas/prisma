@@ -64,4 +64,4 @@ Version labels below distinguish **released public builds** from experiments. Da
 - Character HUD, bottom-center ability cards, minimap and compact navigation; optional F3 diagnostics and Escape menu with account actions and controls.
 - Grouped mastery/character panels, collapsible editor anchor tools and common visual styles.
 - Existing controls, sprites, terrain, combat and save schema preserved; no server changes.
-- Local acceptance, viewport and accessibility refinement pending; no production deployment.
+- All 15 developer-reported local acceptance tests passed December 18, 2026, including resizing, input, multiplayer and FPS. Stages 6–8 total 90/90 reported local tests. Broader accessibility and production validation remain pending; no production deployment.
