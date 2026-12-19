@@ -58,4 +58,4 @@ Version labels below distinguish **released public builds** from experiments. Da
 - Server-authoritative bunny wildlife: idle/alert hopping, player centroid escape cone, swept land collision and synchronized rendering.
 - Persistent configurable bunny habitats using shared circular anchor geometry; authorized editor add/move/save/delete, per-animal respawn deadlines and population caps.
 - Existing NPC combat and mastery integration, training dummies and player spawn retained; no automatic habitat placement.
-- Local acceptance and 7C verification pending; no production deployment.
+- Stage 7A–7C passed all 21 developer-reported local acceptance tests December 18, 2026, including combat, mastery rewards, multiplayer, persistence and performance. Combined Stage 6–7 total: 75/75 reported local tests. No production deployment; production-scale validation remains outstanding.
