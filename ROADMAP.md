@@ -63,9 +63,10 @@
 - [ ] Confirm test parameters, movement boundary/return behavior and existing NPC handling when anchors move or are deleted. See GAME_DESIGN.md.
 
 ## Stage 8 — GUI consistency
-- [ ] 8A: Unified visual language and HUD (character, health, currency, bottom-center abilities, minimap); initial implementation committed, local acceptance pending.
-- [ ] 8B–8D: Character/mastery grouping, Escape menu, account controls, optional F3 diagnostics and collapsible editor sections; initial implementation committed, local acceptance and refinement pending.
-- [ ] 8E: Keyboard usability, viewport sizes, rendering benchmarks and multiplayer regression. Shop/inventory and sprite/voxel artwork deferred.
+**Status:** First interface pass accepted locally; all 15 developer-reported tests passed December 18, 2026. Broader accessibility and device testing remain open.
+- [x] 8A: Unified visual language and HUD (character, health, currency, bottom-center abilities, minimap); initial implementation accepted locally.
+- [x] 8B–8D: Character/mastery grouping, Escape menu, account controls, optional F3 diagnostics and collapsible editor sections; initial implementation accepted locally; optional refinements remain.
+- [x] 8E: Reported local keyboard/mouse, window resizing, UI overlap, FPS and multiplayer regression checks passed. Broader accessibility/device coverage and formal production benchmarks remain open. Shop/inventory and sprite/voxel artwork deferred.
 
 ## Deferred
 Crafting, farming, housing, guilds, land claims, siege/raiding, player economy, equipment, more abilities, east/west map expansion, regional server deployments.
@@ -75,7 +76,7 @@ Crafting, farming, housing, guilds, land claims, siege/raiding, player economy, 
 - At the start of a development session, read this roadmap and [development backlog](PRISMA_DEVELOPMENT_BACKLOG.md), verify the branch and latest commit, and inspect relevant code before proposing changes.
 - Local uncommitted or unpushed changes, test results and Render runtime data are not visible through GitHub; confirm these with the developer as needed.
 - Record decisions and test results in the relevant documentation; distinguish reported local tests from production verification. Do not deploy, merge to main, or modify persistent data without explicit approval.
-- Production security review and deployment remain outstanding. Stages 6–7 core implementation passed all 75 reported local acceptance tests. Stage 8 GUI consistency is next; balance, acquisition, respec, wildlife refinements and production review remain open.
+- Production security review and deployment remain outstanding. Stages 6–8 core implementation passed all 90 reported local acceptance tests. Active core roadmap locally accepted (Stage 5 intentionally deferred). Proposed next checkpoint: release-readiness review before an explicitly approved online playtest. Balance, acquisition, respec, wildlife refinements, broader accessibility and production review remain open.
 
 ## Release gate for every feature
 Local behavior correct; no regressions to movement/combat/saves; FPS measured at maximum zoom; multiplayer smoke test; backup and rollback available; documentation and changelog updated.
