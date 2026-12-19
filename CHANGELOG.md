@@ -59,3 +59,9 @@ Version labels below distinguish **released public builds** from experiments. Da
 - Persistent configurable bunny habitats using shared circular anchor geometry; authorized editor add/move/save/delete, per-animal respawn deadlines and population caps.
 - Existing NPC combat and mastery integration, training dummies and player spawn retained; no automatic habitat placement.
 - Stage 7A–7C passed all 21 developer-reported local acceptance tests December 18, 2026, including combat, mastery rewards, multiplayer, persistence and performance. Combined Stage 6–7 total: 75/75 reported local tests. No production deployment; production-scale validation remains outstanding.
+
+## 0.2.0 development — Stage 8 GUI first pass (unreleased)
+- Character HUD, bottom-center ability cards, minimap and compact navigation; optional F3 diagnostics and Escape menu with account actions and controls.
+- Grouped mastery/character panels, collapsible editor anchor tools and common visual styles.
+- Existing controls, sprites, terrain, combat and save schema preserved; no server changes.
+- Local acceptance, viewport and accessibility refinement pending; no production deployment.
