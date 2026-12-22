@@ -88,4 +88,11 @@ Version labels below distinguish **released public builds** from experiments. Da
 - Added Stone Golem habitat species, stationary ground-slam windup, area damage with terrain line of sight, recovery, and shared hostile behavior.
 - Magic Bolt deals 25% damage outside the 4-tile slam radius; inside, full damage lands and one dodgeable purple projectile reflects toward its caster. Cleave remains unchanged. Actual damage mastery and separate General Mastery retained.
 - 13 new automated simulation tests and nine Stage 9C regression tests passed (`node --test tests/stage9c.test.js tests/stage9d.test.js`); isolated server startup and health endpoint verified.
-- Developer local acceptance, mixed-species balancing, performance and production review pending. No save migration, default habitat, merge or deployment.
+- All 27 developer-reported local acceptance checks passed December 22, 2026 (158/158 across Stages 6–9D); mixed-species balancing and production review pending. No save migration, default habitat, merge or deployment.
+
+
+## 0.3.0 development — first earned rune (unreleased)
+- Rune lore: three active runes, with persistent unlocked collection and spawn-ring swaps.
+- Stone Slam unlocks once on first post-update Golem defeat for the final-hit player; no auto-equip or retroactive credit. Existing starter abilities, saved loadouts, and mastery retained. Quest reward integration may replace direct unlock later.
+- Player Stone Slam uses rooted 1.2s cast, 30 damage in 4-tile area, 4s post-impact base recovery, actual-damage mastery, diminishing-return upgrades and shared combat rules. Gold charging ring and rune interface labels added.
+- Eight new automated tests and 22 existing combat tests passed (`node --test tests/stage9-runes.test.js tests/stage9c.test.js tests/stage9d.test.js`); local client, multiplayer and FPS acceptance pending. No physical inventory, save reset, merge or deployment.

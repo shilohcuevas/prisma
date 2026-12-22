@@ -87,7 +87,8 @@ const costs=c=>({health:50*(c.healthLevel+1)});
 const ABILITY_UPGRADES={
  magic_bolt:{damage:{label:'Damage',gain:0.50},cooldown:{label:'Cooldown',gain:0.30},range:{label:'Range',gain:0.50},speed:{label:'Projectile speed',gain:0.50}},
  cleave:{damage:{label:'Damage',gain:0.50},cooldown:{label:'Cooldown',gain:0.30},range:{label:'Reach',gain:0.50},arc:{label:'Arc width',gain:0.50}},
- dash:{range:{label:'Distance',gain:0.50},cooldown:{label:'Cooldown',gain:0.30},speed:{label:'Movement speed',gain:0.50}}
+ dash:{range:{label:'Distance',gain:0.50},cooldown:{label:'Cooldown',gain:0.30},speed:{label:'Movement speed',gain:0.50}},
+ stone_slam:{damage:{label:'Damage',gain:0.50},cooldown:{label:'Cooldown',gain:0.30},range:{label:'Radius',gain:0.50}}
 };
 const round2=n=>Math.round(n*100)/100;
 const totalXpUnits=level=>2500*level*(level+3);
@@ -277,12 +278,19 @@ function commitNpcAnchors(next){saveJson(anchorFile,{...anchors,npc:next});ancho
 for(const a of anchors.npc)addHabitat(a);
 
 let nextProjectile=1;
+const STONE_WINDUP_MS=1200;
 const ABILITIES=Object.freeze({
  magic_bolt:{name:'Magic Bolt',kind:'projectile',color:'#2e9cb6',range:c=>510*(1+boost(c,'magic_bolt','range')),speed:c=>650*(1+boost(c,'magic_bolt','speed')),cooldown:c=>Math.round(stats(c).cooldownMs*(1-boost(c,'magic_bolt','cooldown'))),damage:c=>round2(stats(c).damage*(1+boost(c,'magic_bolt','damage')))},
  cleave:{name:'Cleave',kind:'arc',color:'#b77b38',range:c=>80*(1+boost(c,'cleave','range')),halfAngle:c=>Math.PI/3*(1+boost(c,'cleave','arc')),cooldown:c=>Math.round(2200*(1-boost(c,'cleave','cooldown'))),damage:c=>round2(18*(1+boost(c,'cleave','damage')))},
- dash:{name:'Dash',kind:'dash',color:'#398d72',range:c=>128*(1+boost(c,'dash','range')),speed:c=>128/.18*(1+boost(c,'dash','speed')),cooldown:c=>Math.round(4500*(1-boost(c,'dash','cooldown')))}
+ dash:{name:'Dash',kind:'dash',color:'#398d72',range:c=>128*(1+boost(c,'dash','range')),speed:c=>128/.18*(1+boost(c,'dash','speed')),cooldown:c=>Math.round(4500*(1-boost(c,'dash','cooldown')))},
+ stone_slam:{name:'Stone Slam',kind:'slam',color:'#b9a07c',range:c=>128*(1+boost(c,'stone_slam','range')),cooldown:c=>STONE_WINDUP_MS+Math.round(4000*(1-boost(c,'stone_slam','cooldown'))),damage:c=>round2(30*(1+boost(c,'stone_slam','damage')))}
 });
 const STARTER_ABILITIES=['magic_bolt','cleave','dash'];
+// Grant through one idempotent server-side path so a quest can call it later.
+function unlockAbility(c,id){
+ if(!Object.hasOwn(ABILITIES,id)||c.learnedAbilities.includes(id))return false;
+ c.learnedAbilities.push(id);return true;
+}
 function validLoadout(c,slots){return Array.isArray(slots)&&slots.length===3&&slots.every(id=>id===null||(typeof id==='string'&&c.learnedAbilities.includes(id)&&Object.hasOwn(ABILITIES,id)))&&new Set(slots.filter(id=>id!==null)).size===slots.filter(id=>id!==null).length;}
 function initLoadout(c){
  if(!Object.hasOwn(c,'learnedAbilities'))c.learnedAbilities=[...STARTER_ABILITIES];
@@ -306,9 +314,13 @@ function damageTarget(owner,target,damage,isNpc,abilityId){
   combatEvent('death',target.x,target.y,0,target.id);
   if(isNpc){
    const reward=target.species?NPC_SPECIES[target.species].mastery:DUMMY_MASTERY;
-   if(owner){owner.character.mastery+=reward;io.to(owner.id).emit('notice',`NPC defeated! +${reward} General Mastery`);}
+   if(owner){
+    owner.character.mastery+=reward;
+    const unlocked=target.species==='golem'&&unlockAbility(owner.character,'stone_slam');
+    io.to(owner.id).emit('notice',unlocked?`Stone Slam rune discovered! +${reward} General Mastery. Equip at spawn (P).`:`NPC defeated! +${reward} General Mastery`);
+   }
    if(target.species)defeatNpc(target,Date.now());else setTimeout(()=>{target.hp=100;},2500);
-  }else{target.hp=stats(target.character).maxHp;Object.assign(target,spawnPosition());target.input={x:0,y:0};target.dash=null;target.lastCombat=null;target.lifeId=(target.lifeId||0)+1;for(const n of wildlife.values())if(n.targetId===target.id)returnHostile(n,Date.now());io.to(target.id).emit('notice','Defeated! Respawned at player spawn.');}
+  }else{target.hp=stats(target.character).maxHp;Object.assign(target,spawnPosition());target.input={x:0,y:0};target.dash=null;target.slamCast=null;target.lastCombat=null;target.lifeId=(target.lifeId||0)+1;for(const n of wildlife.values())if(n.targetId===target.id)returnHostile(n,Date.now());io.to(target.id).emit('notice','Defeated! Respawned at player spawn.');}
  }
  if(owner)sendProgress(owner);
 }
@@ -341,11 +353,36 @@ function executeAbility(p,id,angle){
   const inArc=t=>{const dx=t.x-p.x,dy=t.y-p.y,d=Math.hypot(dx,dy);return d<=range&&(d===0||(dx*vx+dy*vy)/d>=Math.cos(halfAngle))&&clearPath(p.x,p.y,t.x,t.y);};
   for(const d of npcList())if(inArc(d))damageTarget(p,d,a.damage(c),true,id);
   for(const other of players.values())if(other!==p&&inArc(other))damageTarget(p,other,a.damage(c),false,id);
+ }else if(a.kind==='slam'){
+  // Rooted, vulnerable windup. Snapshot the radius and damage at activation.
+  p.slamCast={until:Date.now()+STONE_WINDUP_MS,range,damage:a.damage(c)};
  }else if(a.kind==='dash'){
   const target=liveCombatTarget(p);
   p.dash={vx,vy,remaining:range,speed:a.speed(c),startX:p.x,startY:p.y,targetId:target?.id,startDistance:target?Math.hypot(p.x-target.x,p.y-target.y):Infinity,startVisible:target?clearPath(p.x,p.y,target.x,target.y):false};
  }
 }
+function advanceSlam(p,now){
+ const cast=p.slamCast;if(!cast)return false;
+ if(now<cast.until)return true;
+ p.slamCast=null;
+ // Determine impact targets before death/respawn can change their positions.
+ const inRange=t=>t.hp>0&&npcDistance(p,t)<=cast.range&&clearPath(p.x,p.y,t.x,t.y);
+ const npcs=npcList().filter(inRange),victims=[...players.values()].filter(t=>t!==p&&inRange(t));
+ combatEvents.push({id:nextCombatEvent++,type:'playerSlam',x:p.x,y:p.y,range:cast.range});if(combatEvents.length>80)combatEvents.shift();
+ for(const n of npcs)damageTarget(p,n,cast.damage,true,'stone_slam');
+ for(const t of victims)damageTarget(p,t,cast.damage,false,'stone_slam');
+ return true;
+}
+function tryCastAbility(p,v,now=Date.now()){
+ if(!p||!v||!Number.isInteger(v.slot)||v.slot<0||v.slot>=3||p.hp<=0||p.dash||p.slamCast)return null;
+ const angle=v.angle;if(!Number.isFinite(angle)||Math.abs(angle)>100000)return null;
+ const id=p.character.loadout[v.slot];if(id===null||!p.character.learnedAbilities.includes(id)||!Object.hasOwn(ABILITIES,id))return null;
+ const a=ABILITIES[id],cooldownMs=a.cooldown(p.character);
+ if(now-(p.lastCast[id]??-Infinity)<cooldownMs)return null;
+ p.lastCast[id]=now;p.angle=angle;executeAbility(p,id,angle);
+ return {slot:v.slot,id,cooldownMs};
+}
+function canSwapLoadout(p){return !!p&&insideSwap(p)&&!p.dash&&!p.slamCast;}
 function finishDash(p,d){
  p.dash=null;
  const t=liveCombatTarget(p);if(!t||t.id!==d.targetId)return;
@@ -379,7 +416,7 @@ io.on('connection',socket=>{
   if(!Object.hasOwn(saved,'mastery')){character.mastery=character.gold;character.gold=0;}
   initAbilityMastery(character);initLoadout(character);
   const st=stats(character);
-  p={id:socket.id,accountId,username:account.username,character,...spawnPosition(),angle:0,color:`hsl(${Math.floor(Math.random()*360)} 75% 58%)`,hp:st.maxHp,lastCast:{},dash:null,lastCombat:null,input:{x:0,y:0}};
+  p={id:socket.id,accountId,username:account.username,character,...spawnPosition(),angle:0,color:`hsl(${Math.floor(Math.random()*360)} 75% 58%)`,hp:st.maxHp,lastCast:{},dash:null,slamCast:null,lastCombat:null,input:{x:0,y:0}};
   characters[accountId]=character;
   saveCharacters();
   players.set(socket.id,p);
@@ -402,16 +439,10 @@ io.on('connection',socket=>{
  });
  socket.on('input',v=>{if(!p||!v||typeof v!=='object')return;const x=Number(v.x),y=Number(v.y),a=Number(v.angle);if(!Number.isFinite(x)||!Number.isFinite(y)||!Number.isFinite(a))return;p.input={x:clamp(x,-1,1),y:clamp(y,-1,1)};p.angle=a;});
  socket.on('castAbility',v=>{
-  if(!p||!v||!Number.isInteger(v.slot)||v.slot<0||v.slot>=3||p.hp<=0)return;
-  const angle=v.angle;if(!Number.isFinite(angle)||Math.abs(angle)>100000)return;
-  const id=p.character.loadout[v.slot];if(id===null||!p.character.learnedAbilities.includes(id))return;const a=ABILITIES[id],now=Date.now();
-  if(now-(p.lastCast[id]??-Infinity)<a.cooldown(p.character)||p.dash)return;
-  p.lastCast[id]=now;p.angle=angle;
-  executeAbility(p,id,angle);
-  socket.emit('abilityCast',{slot:v.slot,id,cooldownMs:a.cooldown(p.character)});
+  const cast=tryCastAbility(p,v);if(cast)socket.emit('abilityCast',cast);
  });
  socket.on('equipAbility',v=>{
-  if(!p||!v||!insideSwap(p)||p.dash){socket.emit('notice','Ability swaps require the spawn ring and no active dash.');return;}
+  if(!v||!canSwapLoadout(p)){socket.emit('notice','Rune swaps require the spawn ring and no active cast or dash.');return;}
   const next=assignSlot(p.character,v.slot,v.id);if(!next){socket.emit('notice','Invalid ability assignment.');return;}
   p.character.loadout=next;sendProgress(p);
  });
@@ -452,7 +483,7 @@ io.on('connection',socket=>{
  });
  socket.on('disconnect',()=>{if(p)players.delete(socket.id);});
 });
-let previous=Date.now();setInterval(()=>{const now=Date.now(),dt=Math.min((now-previous)/1000,0.05);previous=now;for(const p of players.values()){if(advanceDash(p,dt))continue;let {x,y}=p.input;const length=Math.hypot(x,y);if(length>1){x/=length;y/=length;}const tile=world.tiles[Math.floor(p.y/TILE)]?.[Math.floor(p.x/TILE)];const speed=SPEED*(tile===2?0.45:1);moveAxis(p,'x',x*speed*dt);moveAxis(p,'y',y*speed*dt);}tickWildlife(now,dt);const targets=npcList();for(let i=projectiles.length-1;i>=0;i--){
+let previous=Date.now();setInterval(()=>{const now=Date.now(),dt=Math.min((now-previous)/1000,0.05);previous=now;for(const p of players.values()){if(advanceSlam(p,now)||advanceDash(p,dt))continue;let {x,y}=p.input;const length=Math.hypot(x,y);if(length>1){x/=length;y/=length;}const tile=world.tiles[Math.floor(p.y/TILE)]?.[Math.floor(p.x/TILE)];const speed=SPEED*(tile===2?0.45:1);moveAxis(p,'x',x*speed*dt);moveAxis(p,'y',y*speed*dt);}tickWildlife(now,dt);const targets=npcList();for(let i=projectiles.length-1;i>=0;i--){
  const a=projectiles[i];
  const reflected=a.kind==='reflected',hostile=a.kind==='npc'||reflected;
  if(reflected){
@@ -483,8 +514,9 @@ let previous=Date.now();setInterval(()=>{const now=Date.now(),dt=Math.min((now-p
  }
  if(hit||a.distance>=a.range-(hostile?1e-8:0))projectiles.splice(i,1);
 }
-io.emit('state',{players:Array.from(players.values(),({id,username,x,y,angle,color,hp,character})=>({id,username,x,y,angle,color,hp,maxHp:stats(character).maxHp})),projectiles,dummies,wildlife:[...wildlife.values()].map(({id,species,x,y,hp,maxHp,angle,hop,state,attackAngle,attackUntil})=>({id,species,x,y,hp,maxHp,angle,hopping:!!hop,state,attackAngle,windupRemainingMs:state==='windup'?Math.max(0,attackUntil-now):0})),combatEvents:combatEvents.splice(0)});},1000/30);
+io.emit('state',{players:Array.from(players.values(),({id,username,x,y,angle,color,hp,character,slamCast})=>({id,username,x,y,angle,color,hp,maxHp:stats(character).maxHp,slamWindup:slamCast?{range:slamCast.range,remainingMs:Math.max(0,slamCast.until-now)}:null})),projectiles,dummies,wildlife:[...wildlife.values()].map(({id,species,x,y,hp,maxHp,angle,hop,state,attackAngle,attackUntil})=>({id,species,x,y,hp,maxHp,angle,hopping:!!hop,state,attackAngle,windupRemainingMs:state==='windup'?Math.max(0,attackUntil-now):0})),combatEvents:combatEvents.splice(0)});},1000/30);
 if(!anchorCandidates(anchors.player).length)throw Error('No valid player spawn tile; restore or repair terrain before starting.');
 const PORT=Number(process.env.PORT)||3000;server.listen(PORT,'0.0.0.0',()=>console.log(`Prisma 0.2.0 listening on port ${PORT}; save directory: ${dataDir}`));
+
 
 

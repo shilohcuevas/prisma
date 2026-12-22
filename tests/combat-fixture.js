@@ -22,16 +22,17 @@ export function fixture(t){
   express:Object.assign(()=>app,{static(){},json(){}}),http:{createServer(){return {listen(){}};}},Server:class{constructor(){return io;}},
   process:{env:{PRISMA_DATA_DIR:dir},on(){}},Date:Clock,setInterval(fn){intervals.push(fn);return {unref(){}};},setTimeout(){},clearTimeout(){}});
  vm.runInContext(source.replace(/^import .*;$/gm,'').replace('import.meta.url',JSON.stringify(new URL('../server.js',import.meta.url).href))+
-  '\n globalThis.sim={players,wildlife,projectiles,world,NPC_SPECIES,advanceHostile,resolveNpcAttack,damageTarget,executeAbility,initAbilityMastery,initLoadout,validNpcAnchor,removeHabitat,anchors,addHabitat,liveCombatTarget,combatEvents,hitNpcWithProjectile};',context);
+  '\n globalThis.sim={players,wildlife,projectiles,world,NPC_SPECIES,advanceHostile,resolveNpcAttack,damageTarget,executeAbility,initAbilityMastery,initLoadout,validNpcAnchor,removeHabitat,anchors,addHabitat,liveCombatTarget,combatEvents,hitNpcWithProjectile,characters,ABILITIES,assignSlot,unlockAbility,tryCastAbility,canSwapLoadout};',context);
  const sim=context.sim;
  function player(id,x,y){
   const character={gold:0,mastery:0,damageLevel:0,healthLevel:0,speedLevel:0};sim.initAbilityMastery(character);sim.initLoadout(character);
-  const p={id,x,y,hp:100,character,input:{x:0,y:0},lastCast:{},lastCombat:null,dash:null};sim.players.set(id,p);return p;
+  const p={id,x,y,hp:100,character,input:{x:0,y:0},lastCast:{},lastCombat:null,dash:null};sim.players.set(id,p);sim.characters[id]=character;return p;
  }
  function npc(species='goblin',x=4000,y=4000){
   const def=sim.NPC_SPECIES[species],n={id:'wildlife-1',anchorId:'habitat',species,x,y,homeX:x,homeY:y,hp:def.hp,maxHp:def.hp,angle:0,state:'idle',targetId:null,attackUntil:0,attackAngle:0,nextAttack:0,lastPursuit:clock,returnSince:0};sim.wildlife.set(n.id,n);return n;
  }
  function step(ms=33){clock+=ms;intervals.at(-1)();}
  function run(ms){for(let elapsed=0;elapsed<ms;elapsed+=33)step();}
- return {...sim,player,npc,step,run,now:()=>clock};
+ return {...sim,player,npc,step,run,now:()=>clock,readCharacters:()=>JSON.parse(fs.readFileSync(path.join(dir,'characters-v2.json'),'utf8'))};
 }
+
