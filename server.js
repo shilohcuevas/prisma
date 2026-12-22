@@ -132,7 +132,8 @@ const dummies=[{id:'dummy-1',x:(SIZE/2+5.5)*32,y:(SIZE/2+0.5)*32,hp:100},{id:'du
 // NPC anchor configuration persists; individual animals are transient runtime entities.
 const NPC_SPECIES=Object.freeze({
  bunny:{name:'Bunny',behavior:'flee',hp:30,mastery:15,awareness:640,hopMin:64,hopMax:128,hopMs:250,intervalMs:1000},
- wolf:{name:'Wolf',behavior:'hostile',attack:'bite',hp:100,mastery:40,awareness:320,speed:128,range:48,damage:12,windupMs:400,cooldownMs:2000,leash:640}
+ wolf:{name:'Wolf',behavior:'hostile',attack:'bite',hp:100,mastery:40,awareness:320,speed:128,range:48,damage:12,windupMs:400,cooldownMs:2000,leash:640},
+ goblin:{name:'Goblin',behavior:'hostile',attack:'ranged',hp:80,mastery:45,awareness:384,speed:112,minRange:128,range:256,projectileRange:384,projectileSpeed:384,damage:15,windupMs:600,cooldownMs:2500,leash:640}
 });
 const MAX_NPC_ANCHORS=20,MAX_WILDLIFE=300;
 function validNpcAnchor(a){return !!a&&typeof a.id==='string'&&/^npc-[a-f0-9-]{36}$/.test(a.id)&&a.kind==='npc'&&Object.hasOwn(NPC_SPECIES,a.species)&&Number.isInteger(a.x)&&Number.isInteger(a.y)&&a.x>=0&&a.y>=0&&a.x<SIZE&&a.y<SIZE&&Number.isInteger(a.radius)&&a.radius>=1&&a.radius<=48&&Number.isInteger(a.population)&&a.population>=1&&a.population<=50&&Number.isInteger(a.respawnMs)&&a.respawnMs>=1000&&a.respawnMs<=300000;}
@@ -159,13 +160,13 @@ function acquireTarget(n,def){
  for(const p of players.values()){const d=npcDistance(n,p);if(d<=distance&&hostileTargetValid(n,p,def)&&clearPath(n.x,n.y,p.x,p.y)){best=p;distance=d;}}
  return best;
 }
-function moveNpcToward(n,x,y,distance){
+function moveNpcToward(n,x,y,distance,allowed=()=>true){
  const dx=x-n.x,dy=y-n.y,len=Math.hypot(dx,dy);if(len<.01)return false;
  const step=Math.min(distance,len),angle=Math.atan2(dy,dx);
  // Local steering, not full pathfinding. Try direct movement, then small detours.
  for(const offset of [0,Math.PI/6,-Math.PI/6,Math.PI/3,-Math.PI/3,Math.PI/2,-Math.PI/2]){
   const a=angle+offset,tx=n.x+Math.cos(a)*step,ty=n.y+Math.sin(a)*step;
-  if(hopPathValid(n.x,n.y,tx,ty)){n.x=tx;n.y=ty;n.angle=a;return true;}
+  if(allowed(tx,ty)&&hopPathValid(n.x,n.y,tx,ty)){n.x=tx;n.y=ty;n.angle=a;return true;}
  }
  return false;
 }
@@ -179,6 +180,10 @@ function resolveNpcAttack(n,p,def,now){
    p.lastCombat={id:n.id,at:now};damageTarget(null,p,def.damage,false,null);
   }
   combatEvents.push({id:nextCombatEvent++,type:'npcBite',x:n.x,y:n.y,angle:n.attackAngle,range:def.range,halfAngle:Math.PI/3});if(combatEvents.length>80)combatEvents.shift();
+ }else if(def.attack==='ranged'){
+  // Fire along the telegraphed heading, not the target's updated position.
+  const vx=Math.cos(n.attackAngle),vy=Math.sin(n.attackAngle);
+  projectiles.push({id:nextProjectile++,kind:'npc',owner:n.id,x:n.x,y:n.y,vx:vx*def.projectileSpeed,vy:vy*def.projectileSpeed,distance:0,damage:def.damage,range:def.projectileRange});
  }
 }
 function advanceHostile(n,def,now,dt){
@@ -200,6 +205,16 @@ function advanceHostile(n,def,now,dt){
  if(!p){p=acquireTarget(n,def);if(!p){n.state='idle';return;}n.targetId=p.id;n.lastPursuit=now;}
  if(Math.hypot(n.x-n.homeX,n.y-n.homeY)>def.leash){returnHostile(n,now);return;}
  const d=npcDistance(n,p),visible=clearPath(n.x,n.y,p.x,p.y);
+ if(def.attack==='ranged'&&d<def.minRange){
+  // Retreat using the same terrain steering, but never step outside the home leash.
+  const angle=d>0?Math.atan2(n.y-p.y,n.x-p.x):n.angle+Math.PI;
+  const step=Math.min(def.speed*dt,def.minRange-d+0.1);
+  n.state='retreat';
+  moveNpcToward(n,n.x+Math.cos(angle)*step,n.y+Math.sin(angle)*step,step,
+   (x,y)=>Math.hypot(x-n.homeX,y-n.homeY)<=def.leash&&Math.hypot(x-p.x,y-p.y)>d);
+  n.angle=Math.atan2(p.y-n.y,p.x-n.x);n.lastPursuit=now;
+  return;
+ }
  if(d<=def.range&&visible){
   n.angle=Math.atan2(p.y-n.y,p.x-n.x);n.lastPursuit=now;
   if(now>=n.nextAttack){n.state='windup';n.attackAngle=n.angle;n.attackUntil=now+def.windupMs;}
@@ -207,7 +222,10 @@ function advanceHostile(n,def,now,dt){
   return;
  }
  n.state='chase';
- const before=d;moveNpcToward(n,p.x,p.y,Math.min(def.speed*dt,Math.max(0,d-def.range*.8)));
+ const before=d;
+ // A ranged NPC also approaches an obstructed target to regain sight.
+ const step=def.attack==='ranged'?def.speed*dt:Math.min(def.speed*dt,Math.max(0,d-def.range*.8));
+ moveNpcToward(n,p.x,p.y,step,def.attack==='ranged'?(x,y)=>Math.hypot(x-n.homeX,y-n.homeY)<=def.leash:undefined);
  if(npcDistance(n,p)<before-.1)n.lastPursuit=now;
  if(now-n.lastPursuit>5000)returnHostile(n,now);
 }
@@ -406,17 +424,29 @@ io.on('connection',socket=>{
 });
 let previous=Date.now();setInterval(()=>{const now=Date.now(),dt=Math.min((now-previous)/1000,0.05);previous=now;for(const p of players.values()){if(advanceDash(p,dt))continue;let {x,y}=p.input;const length=Math.hypot(x,y);if(length>1){x/=length;y/=length;}const tile=world.tiles[Math.floor(p.y/TILE)]?.[Math.floor(p.x/TILE)];const speed=SPEED*(tile===2?0.45:1);moveAxis(p,'x',x*speed*dt);moveAxis(p,'y',y*speed*dt);}tickWildlife(now,dt);const targets=npcList();for(let i=projectiles.length-1;i>=0;i--){
  const a=projectiles[i];
+ const hostile=a.kind==='npc';
+ if(hostile){
+  const source=wildlife.get(a.owner);
+  if(!source||source.state==='return'){projectiles.splice(i,1);continue;}
+ }
  let hit=false;
- const steps=Math.max(1,Math.ceil(Math.hypot(a.vx,a.vy)*dt/8));
+ const speed=Math.hypot(a.vx,a.vy),travel=hostile?Math.min(speed*dt,Math.max(0,a.range-a.distance)):speed*dt;
+ const steps=Math.max(1,Math.ceil(travel/8));
  for(let j=0;j<steps&&!hit;j++){
-  a.x+=a.vx*dt/steps;a.y+=a.vy*dt/steps;a.distance+=Math.hypot(a.vx,a.vy)*dt/steps;
+  if(hostile){a.x+=a.vx/speed*travel/steps;a.y+=a.vy/speed*travel/steps;}else{a.x+=a.vx*dt/steps;a.y+=a.vy*dt/steps;}a.distance+=travel/steps;
   if(blocked(a.x,a.y)){hit=true;break;}
+  if(hostile){
+   // NPC shots cannot harm wildlife or award player mastery. First player hit absorbs the shot.
+   for(const other of players.values()){if(other.hp>0&&Math.hypot(a.x-other.x,a.y-other.y)<16){other.lastCombat={id:a.owner,at:now};damageTarget(null,other,a.damage,false,null);hit=true;break;}}
+   continue;
+  }
   for(const d of targets){if(d.hp>0&&Math.hypot(a.x-d.x,a.y-d.y)<18){damageTarget(players.get(a.owner),d,a.damage,true,a.abilityId);hit=true;break;}}
   if(hit)break;
   for(const other of players.values()){if(other.id!==a.owner&&Math.hypot(a.x-other.x,a.y-other.y)<16){damageTarget(players.get(a.owner),other,a.damage,false,a.abilityId);hit=true;break;}}
  }
- if(hit||a.distance>=a.range)projectiles.splice(i,1);
+ if(hit||a.distance>=a.range-(hostile?1e-8:0))projectiles.splice(i,1);
 }
 io.emit('state',{players:Array.from(players.values(),({id,username,x,y,angle,color,hp,character})=>({id,username,x,y,angle,color,hp,maxHp:stats(character).maxHp})),projectiles,dummies,wildlife:[...wildlife.values()].map(({id,species,x,y,hp,maxHp,angle,hop,state,attackAngle,attackUntil})=>({id,species,x,y,hp,maxHp,angle,hopping:!!hop,state,attackAngle,windupRemainingMs:state==='windup'?Math.max(0,attackUntil-now):0})),combatEvents:combatEvents.splice(0)});},1000/30);
 if(!anchorCandidates(anchors.player).length)throw Error('No valid player spawn tile; restore or repair terrain before starting.');
 const PORT=Number(process.env.PORT)||3000;server.listen(PORT,'0.0.0.0',()=>console.log(`Prisma 0.2.0 listening on port ${PORT}; save directory: ${dataDir}`));
+
