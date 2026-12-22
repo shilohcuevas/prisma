@@ -81,4 +81,4 @@ Version labels below distinguish **released public builds** from experiments. Da
 ## 0.3.0 development — Stage 9C (unreleased)
 - Added Goblin habitat option, distance-maintaining ranged behavior, fixed-direction windup and traveling orange projectile; shared player damage, terrain collision, leash, rewards and respawn retained.
 - Existing saves and default habitats unchanged; no deployment or package version bump.
-- Nine automated simulation tests passed (`node --test tests/stage9c.test.js`); isolated server startup and health endpoint verified. Developer local acceptance, FPS and multiplayer playtest pending; numerical values provisional.
+- Nine automated simulation tests passed (`node --test tests/stage9c.test.js`); isolated server startup and health endpoint verified. All 22 developer-reported local acceptance checks passed December 22, 2026, including multiplayer and performance (131/131 across Stages 6–9C). Developer reported entertaining group encounters and useful ability combinations. Numerical values provisional; no production deployment.
