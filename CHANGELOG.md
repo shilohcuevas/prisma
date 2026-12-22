@@ -75,4 +75,4 @@ Version labels below distinguish **released public builds** from experiments. Da
 ## 0.3.0 development — Stage 9A–9B (unreleased)
 - Species-aware NPC anchors, Wolf pursuit and telegraphed melee bite, target retention, leash and return/reset, shared player damage and respawn.
 - Existing bunny behavior, character progression, world and anchor schema retained; no automatic wolf placement.
-- Wolf stats provisional; distinct Goblin/Golem attack designs pending. Local acceptance pending; no deployment.
+- Wolf stats provisional; distinct Goblin/Golem attack designs pending. All 19 developer-reported local acceptance tests passed December 21, 2026; 109/109 across Stages 6–9B. No deployment.
