@@ -84,7 +84,7 @@ Five NPC species including a boss; seven total abilities; six to eight discovera
 
 ### Stage 9 — Expanded NPC combat
 Developer approved placeholder enemy identities and distinct attacks for each combat species.
-- [ ] 9A–9B: Species-aware anchors, reusable hostile behavior and Wolf chase/bite implemented; local acceptance pending.
+- [x] 9A–9B: Species-aware anchors, reusable hostile behavior and Wolf chase/bite implemented; all 19 developer-reported local acceptance tests passed December 21, 2026.
 - [ ] 9C: Goblin ranged attack (design approval pending).
 - [ ] 9D: Stone Golem distinct heavy attack (design approval pending).
 - [ ] 9E: Combat integration, balance and regression tests.
@@ -97,7 +97,7 @@ World expansion (Stage 5), crafting, farming, housing, guild implementation, lan
 - At the start of a development session, read this roadmap and [development backlog](PRISMA_DEVELOPMENT_BACKLOG.md), verify the branch and latest commit, and inspect relevant code before proposing changes.
 - Local uncommitted or unpushed changes, test results and Render runtime data are not visible through GitHub; confirm these with the developer as needed.
 - Record decisions and test results in the relevant documentation; distinguish reported local tests from production verification. Do not deploy, merge to main, or modify persistent data without explicit approval.
-- Production security review and deployment remain outstanding. Stages 6–8 core implementation passed all 90 reported local acceptance tests. Active core roadmap locally accepted (Stage 5 intentionally deferred). Next active phase: 0.3.0 Adventure Alpha, Stage 9A–9B local acceptance. Release-readiness review remains required before any explicitly approved online deployment; developer has expressly declined deployment for now. Balance, acquisition, respec, wildlife refinements, broader accessibility and production review remain open.
+- Production security review and deployment remain outstanding. Stages 6–8 core implementation passed all 90 reported local acceptance tests. Active core roadmap locally accepted (Stage 5 intentionally deferred). Next active phase: 0.3.0 Adventure Alpha, Stage 9C Goblin ranged attack design discussion. Stages 6–9B total 109/109 reported local acceptance tests. Release-readiness review remains required before any explicitly approved online deployment; developer has expressly declined deployment for now. Balance, acquisition, respec, wildlife refinements, broader accessibility and production review remain open.
 
 ## Release gate for every feature
 Local behavior correct; no regressions to movement/combat/saves; FPS measured at maximum zoom; multiplayer smoke test; backup and rollback available; documentation and changelog updated.
