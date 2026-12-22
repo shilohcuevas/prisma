@@ -133,7 +133,8 @@ const dummies=[{id:'dummy-1',x:(SIZE/2+5.5)*32,y:(SIZE/2+0.5)*32,hp:100},{id:'du
 const NPC_SPECIES=Object.freeze({
  bunny:{name:'Bunny',behavior:'flee',hp:30,mastery:15,awareness:640,hopMin:64,hopMax:128,hopMs:250,intervalMs:1000},
  wolf:{name:'Wolf',behavior:'hostile',attack:'bite',hp:100,mastery:40,awareness:320,speed:128,range:48,damage:12,windupMs:400,cooldownMs:2000,leash:640},
- goblin:{name:'Goblin',behavior:'hostile',attack:'ranged',hp:80,mastery:45,awareness:384,speed:112,minRange:128,range:256,projectileRange:384,projectileSpeed:384,damage:15,windupMs:600,cooldownMs:2500,leash:640}
+ goblin:{name:'Goblin',behavior:'hostile',attack:'ranged',hp:80,mastery:45,awareness:384,speed:112,minRange:128,range:256,projectileRange:384,projectileSpeed:384,damage:15,windupMs:600,cooldownMs:2500,leash:640},
+ golem:{name:'Stone Golem',behavior:'hostile',attack:'slam',hp:220,mastery:90,awareness:320,speed:64,range:80,slamRadius:128,damage:30,windupMs:1200,cooldownMs:4000,recoveryMs:1000,boltResistance:0.75,leash:640}
 });
 const MAX_NPC_ANCHORS=20,MAX_WILDLIFE=300;
 function validNpcAnchor(a){return !!a&&typeof a.id==='string'&&/^npc-[a-f0-9-]{36}$/.test(a.id)&&a.kind==='npc'&&Object.hasOwn(NPC_SPECIES,a.species)&&Number.isInteger(a.x)&&Number.isInteger(a.y)&&a.x>=0&&a.y>=0&&a.x<SIZE&&a.y<SIZE&&Number.isInteger(a.radius)&&a.radius>=1&&a.radius<=48&&Number.isInteger(a.population)&&a.population>=1&&a.population<=50&&Number.isInteger(a.respawnMs)&&a.respawnMs>=1000&&a.respawnMs<=300000;}
@@ -184,6 +185,11 @@ function resolveNpcAttack(n,p,def,now){
   // Fire along the telegraphed heading, not the target's updated position.
   const vx=Math.cos(n.attackAngle),vy=Math.sin(n.attackAngle);
   projectiles.push({id:nextProjectile++,kind:'npc',owner:n.id,x:n.x,y:n.y,vx:vx*def.projectileSpeed,vy:vy*def.projectileSpeed,distance:0,damage:def.damage,range:def.projectileRange});
+ }else if(def.attack==='slam'){
+  // Snapshot eligible players at impact, before any death and respawn moves them.
+  const victims=[...players.values()].filter(other=>other.hp>0&&npcDistance(n,other)<=def.slamRadius&&clearPath(n.x,n.y,other.x,other.y));
+  combatEvents.push({id:nextCombatEvent++,type:'npcSlam',x:n.x,y:n.y,range:def.slamRadius});if(combatEvents.length>80)combatEvents.shift();
+  for(const other of victims){other.lastCombat={id:n.id,at:now};damageTarget(null,other,def.damage,false,null);}
  }
 }
 function advanceHostile(n,def,now,dt){
@@ -198,10 +204,16 @@ function advanceHostile(n,def,now,dt){
  if(n.state==='windup'){
   if(!hostileTargetValid(n,p,def)){returnHostile(n,now);return;}
   if(now<n.attackUntil)return;
-  resolveNpcAttack(n,p,def,now);n.attackUntil=0;n.nextAttack=now+def.cooldownMs;n.state='chase';
+  resolveNpcAttack(n,p,def,now);n.attackUntil=0;n.nextAttack=now+def.cooldownMs;
+  if(def.attack==='slam'){if(n.state!=='return'){n.state='recovery';n.recoveryUntil=now+def.recoveryMs;}}
+  else n.state='chase';
   return;
  }
  if(n.targetId&&!hostileTargetValid(n,p,def)){returnHostile(n,now);return;}
+ if(n.state==='recovery'){
+  if(now<n.recoveryUntil)return;
+  n.state='chase';n.lastPursuit=now;
+ }
  if(!p){p=acquireTarget(n,def);if(!p){n.state='idle';return;}n.targetId=p.id;n.lastPursuit=now;}
  if(Math.hypot(n.x-n.homeX,n.y-n.homeY)>def.leash){returnHostile(n,now);return;}
  const d=npcDistance(n,p),visible=clearPath(n.x,n.y,p.x,p.y);
@@ -296,9 +308,27 @@ function damageTarget(owner,target,damage,isNpc,abilityId){
    const reward=target.species?NPC_SPECIES[target.species].mastery:DUMMY_MASTERY;
    if(owner){owner.character.mastery+=reward;io.to(owner.id).emit('notice',`NPC defeated! +${reward} General Mastery`);}
    if(target.species)defeatNpc(target,Date.now());else setTimeout(()=>{target.hp=100;},2500);
-  }else{target.hp=stats(target.character).maxHp;Object.assign(target,spawnPosition());target.input={x:0,y:0};target.dash=null;target.lastCombat=null;for(const n of wildlife.values())if(n.targetId===target.id)returnHostile(n,Date.now());io.to(target.id).emit('notice','Defeated! Respawned at player spawn.');}
+  }else{target.hp=stats(target.character).maxHp;Object.assign(target,spawnPosition());target.input={x:0,y:0};target.dash=null;target.lastCombat=null;target.lifeId=(target.lifeId||0)+1;for(const n of wildlife.values())if(n.targetId===target.id)returnHostile(n,Date.now());io.to(target.id).emit('notice','Defeated! Respawned at player spawn.');}
  }
  if(owner)sendProgress(owner);
+}
+function hitNpcWithProjectile(a,n,now){
+ const owner=players.get(a.owner),def=NPC_SPECIES[n.species];
+ if(a.abilityId!=='magic_bolt'||!def?.boltResistance){damageTarget(owner,n,a.damage,true,a.abilityId);return;}
+ // Use the shooter's position at impact and the full slam danger radius.
+ const close=owner&&owner.hp>0&&npcDistance(n,owner)<=def.slamRadius;
+ if(!close){
+  combatEvent('resist',n.x,n.y,0,n.id);
+  damageTarget(owner,n,round2(a.damage*(1-def.boltResistance)),true,a.abilityId);
+  return;
+ }
+ // Full damage still lands; one non-homing reflected bolt travels toward the caster.
+ // It cannot hit other players/NPCs, earn mastery, or reflect again.
+ const dx=owner.x-a.x,dy=owner.y-a.y,len=Math.hypot(dx,dy),speed=Math.hypot(a.vx,a.vy);
+ const vx=len>0?dx/len*speed:-a.vx,vy=len>0?dy/len*speed:-a.vy;
+ projectiles.push({id:nextProjectile++,kind:'reflected',owner:n.id,targetId:owner.id,targetLife:owner.lifeId||0,x:a.x,y:a.y,vx,vy,distance:0,damage:a.damage,range:a.range});
+ combatEvent('reflect',n.x,n.y,0,n.id);
+ damageTarget(owner,n,a.damage,true,a.abilityId);
 }
 function clearPath(x,y,tx,ty){const n=Math.max(1,Math.ceil(Math.hypot(tx-x,ty-y)/8));for(let i=1;i<=n;i++)if(blocked(x+(tx-x)*i/n,y+(ty-y)*i/n))return false;return true;}
 function liveCombatTarget(p){const v=p.lastCombat;if(!v||Date.now()-v.at>8000)return null;const t=wildlife.get(v.id)||dummies.find(d=>d.id===v.id)||players.get(v.id);return t&&t!==p&&t.hp>0?t:null;}
@@ -424,8 +454,10 @@ io.on('connection',socket=>{
 });
 let previous=Date.now();setInterval(()=>{const now=Date.now(),dt=Math.min((now-previous)/1000,0.05);previous=now;for(const p of players.values()){if(advanceDash(p,dt))continue;let {x,y}=p.input;const length=Math.hypot(x,y);if(length>1){x/=length;y/=length;}const tile=world.tiles[Math.floor(p.y/TILE)]?.[Math.floor(p.x/TILE)];const speed=SPEED*(tile===2?0.45:1);moveAxis(p,'x',x*speed*dt);moveAxis(p,'y',y*speed*dt);}tickWildlife(now,dt);const targets=npcList();for(let i=projectiles.length-1;i>=0;i--){
  const a=projectiles[i];
- const hostile=a.kind==='npc';
- if(hostile){
+ const reflected=a.kind==='reflected',hostile=a.kind==='npc'||reflected;
+ if(reflected){
+  const target=players.get(a.targetId);if(!target||target.hp<=0||(target.lifeId||0)!==a.targetLife){projectiles.splice(i,1);continue;}
+ }else if(hostile){
   const source=wildlife.get(a.owner);
   if(!source||source.state==='return'){projectiles.splice(i,1);continue;}
  }
@@ -435,12 +467,17 @@ let previous=Date.now();setInterval(()=>{const now=Date.now(),dt=Math.min((now-p
  for(let j=0;j<steps&&!hit;j++){
   if(hostile){a.x+=a.vx/speed*travel/steps;a.y+=a.vy/speed*travel/steps;}else{a.x+=a.vx*dt/steps;a.y+=a.vy*dt/steps;}a.distance+=travel/steps;
   if(blocked(a.x,a.y)){hit=true;break;}
+  if(reflected){
+   const target=players.get(a.targetId);
+   if(target&&target.hp>0&&Math.hypot(a.x-target.x,a.y-target.y)<16){target.lastCombat={id:a.owner,at:now};damageTarget(null,target,a.damage,false,null);hit=true;}
+   continue;
+  }
   if(hostile){
    // NPC shots cannot harm wildlife or award player mastery. First player hit absorbs the shot.
    for(const other of players.values()){if(other.hp>0&&Math.hypot(a.x-other.x,a.y-other.y)<16){other.lastCombat={id:a.owner,at:now};damageTarget(null,other,a.damage,false,null);hit=true;break;}}
    continue;
   }
-  for(const d of targets){if(d.hp>0&&Math.hypot(a.x-d.x,a.y-d.y)<18){damageTarget(players.get(a.owner),d,a.damage,true,a.abilityId);hit=true;break;}}
+  for(const d of targets){if(d.hp>0&&Math.hypot(a.x-d.x,a.y-d.y)<18){hitNpcWithProjectile(a,d,now);hit=true;break;}}
   if(hit)break;
   for(const other of players.values()){if(other.id!==a.owner&&Math.hypot(a.x-other.x,a.y-other.y)<16){damageTarget(players.get(a.owner),other,a.damage,false,a.abilityId);hit=true;break;}}
  }
@@ -449,4 +486,5 @@ let previous=Date.now();setInterval(()=>{const now=Date.now(),dt=Math.min((now-p
 io.emit('state',{players:Array.from(players.values(),({id,username,x,y,angle,color,hp,character})=>({id,username,x,y,angle,color,hp,maxHp:stats(character).maxHp})),projectiles,dummies,wildlife:[...wildlife.values()].map(({id,species,x,y,hp,maxHp,angle,hop,state,attackAngle,attackUntil})=>({id,species,x,y,hp,maxHp,angle,hopping:!!hop,state,attackAngle,windupRemainingMs:state==='windup'?Math.max(0,attackUntil-now):0})),combatEvents:combatEvents.splice(0)});},1000/30);
 if(!anchorCandidates(anchors.player).length)throw Error('No valid player spawn tile; restore or repair terrain before starting.');
 const PORT=Number(process.env.PORT)||3000;server.listen(PORT,'0.0.0.0',()=>console.log(`Prisma 0.2.0 listening on port ${PORT}; save directory: ${dataDir}`));
+
 

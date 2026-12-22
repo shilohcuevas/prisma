@@ -82,3 +82,10 @@ Version labels below distinguish **released public builds** from experiments. Da
 - Added Goblin habitat option, distance-maintaining ranged behavior, fixed-direction windup and traveling orange projectile; shared player damage, terrain collision, leash, rewards and respawn retained.
 - Existing saves and default habitats unchanged; no deployment or package version bump.
 - Nine automated simulation tests passed (`node --test tests/stage9c.test.js`); isolated server startup and health endpoint verified. All 22 developer-reported local acceptance checks passed December 22, 2026, including multiplayer and performance (131/131 across Stages 6–9C). Developer reported entertaining group encounters and useful ability combinations. Numerical values provisional; no production deployment.
+
+
+## 0.3.0 development — Stage 9D (unreleased)
+- Added Stone Golem habitat species, stationary ground-slam windup, area damage with terrain line of sight, recovery, and shared hostile behavior.
+- Magic Bolt deals 25% damage outside the 4-tile slam radius; inside, full damage lands and one dodgeable purple projectile reflects toward its caster. Cleave remains unchanged. Actual damage mastery and separate General Mastery retained.
+- 13 new automated simulation tests and nine Stage 9C regression tests passed (`node --test tests/stage9c.test.js tests/stage9d.test.js`); isolated server startup and health endpoint verified.
+- Developer local acceptance, mixed-species balancing, performance and production review pending. No save migration, default habitat, merge or deployment.
