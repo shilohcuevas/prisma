@@ -138,3 +138,9 @@ Version labels below distinguish **released public builds** from experiments. Da
 - World-context isolation for terrain, player and NPC simulation, projectiles, combat events, room-scoped state and overworld edits. Separate global connection registry retains account uniqueness.
 - Editor-only private preview with fixed small map and independent encounters, no rewards/respawns, locked progression, entry restrictions and return/cleanup on exit/death/disconnect. No timer, course template save, entrance NPC or ranked records yet. No persistent save schema changes or production deployment.
 - Six new automated tests (82 total passing), plus real Socket.IO smoke test with two simultaneous editors and one unauthorized player against temporary saves. Developer local browser and performance checks pending.
+
+## 0.3.0 development — Stage 10C.2 Creative Course Editor (unreleased)
+- Developer approved 10C.1 advancement December 23, 2026 (no itemized local acceptance results).
+- Added dedicated editor-only course map dialog, up to eight persistent named templates, 16–128 square maps, terrain/brush tools, start/finish markers, single enemy encounters and ordered multi-wave arenas.
+- Server validation, separate atomic course storage, explicit save/delete and optimistic revision checking. Preview saved revision privately with first waves, start/finish and arena visualization; no rewards, no timer, no later waves or leaderboard.
+- Six new tests, all 88 automated tests passed. Real Socket.IO permission, revision and course preview smoke passed using temporary saves. Headless browser unavailable (missing executable); local UI/performance acceptance pending. No production deployment.

@@ -1,3 +1,4 @@
+import {COURSE_LIMITS,validateCourse,readCourseStore} from './lib/courses.js';
 import express from 'express';
 import {LEADERBOARD_METRICS,buildLeaderboard,publicLeaderboard} from './lib/leaderboards.js';
 import {initAchievements,recordAchievementKill,refreshAchievements,publicAchievements} from './lib/achievements.js';
@@ -466,6 +467,31 @@ const TILE=32;
 function blocked(x,y,ctx=overworld){const tx=Math.floor(x/TILE),ty=Math.floor(y/TILE);return tx<0||ty<0||tx>=ctx.world.size||ty>=ctx.world.size||[3,4].includes(ctx.world.tiles[ty][tx]);}
 function validPosition(x,y,ctx=overworld){const r=10;return !blocked(x-r,y-r,ctx)&&!blocked(x+r,y-r,ctx)&&!blocked(x-r,y+r,ctx)&&!blocked(x+r,y+r,ctx);}
 function moveAxis(p,axis,delta,ctx=contextOf(p)){const next=clamp(p[axis]+delta,12,ctx.world.size*TILE-12);const x=axis==='x'?next:p.x,y=axis==='y'?next:p.y;if(validPosition(x,y,ctx))p[axis]=next;}
+const courseFile=path.join(dataDir,'trial-courses.json');
+let courses=readCourseStore(loadJson(courseFile,{}));
+function courseList(p){
+ if(!canManageAnchors(p))throw Error('Creative Editor permission required.');
+ return Object.values(courses).map(({id,name,revision,size})=>({id,name,revision,size}));
+}
+function getCourse(p,id){
+ if(!canManageAnchors(p))throw Error('Creative Editor permission required.');
+ if(typeof id!=='string'||!Object.hasOwn(courses,id))throw Error('Course not found.');
+ return structuredClone(courses[id]);
+}
+function saveCourse(p,input){
+ if(!canManageAnchors(p))throw Error('Creative Editor permission required.');
+ const content=validateCourse(input);
+ const existing=input.id?getCourse(p,input.id):null;
+ if(existing&&input.revision!==existing.revision)throw Error('Course changed since loading. Reopen it before saving.');
+ if(!existing&&Object.keys(courses).length>=COURSE_LIMITS.maxCourses)throw Error('Course limit reached.');
+ const id=existing?.id||'course-'+randomUUID(),revision=(existing?.revision||0)+1;
+ const saved={...content,id,revision},next={...courses,[id]:saved};
+ saveJson(courseFile,next);courses=next;return structuredClone(saved);
+}
+function deleteCourse(p,id,revision){
+ const old=getCourse(p,id);if(old.revision!==revision)throw Error('Course changed since loading.');
+ const next={...courses};delete next[id];saveJson(courseFile,next);courses=next;return true;
+}
 const MAX_PRIVATE_PREVIEWS=16;
 function previewTemplate(){
  const size=64,tiles=Array.from({length:size},()=>Array(size).fill(0));
@@ -486,23 +512,24 @@ function canEnterPreview(p,now=Date.now()){
 }
 function sendInstanceSnapshot(p,ctx){
  const socket=p.socket;if(!socket)return;
- socket.emit('worldSnapshot',{...ctx.world,instanceId:ctx.id});
+ socket.emit('worldSnapshot',{...ctx.world,instanceId:ctx.id,course:ctx.course?{name:ctx.course.name,start:ctx.course.start,finish:ctx.course.finish,encounters:ctx.course.encounters.map(({kind,x,y,radius})=>({kind,x,y,radius}))}:null});
  socket.emit('guide',ctx.progression?guide:null);
  socket.emit('spawnZone',ctx.progression?spawnZone():null);
  if(ctx.progression&&canManageAnchors(p)){socket.emit('playerAnchor',anchors.player);sendNpcAnchors(socket);}
  socket.emit('character',publicCharacter(p));
 }
-function enterPrivatePreview(p,now=Date.now()){
+function enterPrivatePreview(p,now=Date.now(),course=null){
  if(!canEnterPreview(p,now))return null;
- const ctx=createPrivateContext(previewTemplate());
+ const ctx=createPrivateContext(course?{size:course.size,tiles:course.tiles}:previewTemplate());
+ if(course)ctx.course=structuredClone(course);
  // Fixed prototype encounters are independent copies. No habitats/respawn loop in preview.
- for(const [species,x,y] of [['bunny',14,32],['wolf',23,32],['goblin',39,32],['golem',52,32]]){
+ for(const [species,x,y] of course?course.encounters.flatMap(e=>e.waves[0].map(n=>[n.species,n.x,n.y])):[['bunny',14,32],['wolf',23,32],['goblin',39,32],['golem',52,32]]){
   if(!spawnNpc({id:'preview-'+species,species,x,y,radius:0},now,ctx))return null;
  }
  p.returnState={x:p.x,y:p.y,hp:p.hp,angle:p.angle,character:p.character,lastCast:{...p.lastCast},lifeId:p.lifeId||0};
- p.character=structuredClone(p.character);p.hp=stats(p.character).maxHp;p.x=8.5*TILE;p.y=32.5*TILE;p.angle=0;p.lastCast={};p.input={x:0,y:0};p.dash=null;p.slamCast=null;p.lastCombat=null;p.lifeId=(p.lifeId||0)+1;
+ p.character=structuredClone(p.character);p.hp=stats(p.character).maxHp;p.x=(course?course.start.x+.5:8.5)*TILE;p.y=(course?course.start.y+.5:32.5)*TILE;p.angle=0;p.lastCast={};p.input={x:0,y:0};p.dash=null;p.slamCast=null;p.lastCombat=null;p.lifeId=(p.lifeId||0)+1;
  players.delete(p.id);p.instanceContext=ctx;ctx.players.set(p.id,p);privateInstances.set(ctx.id,ctx);
- if(p.socket){p.socket.leave(overworld.room);p.socket.join(ctx.room);sendInstanceSnapshot(p,ctx);p.socket.emit('notice','Private trial preview — no progression or ranking.');}
+ if(p.socket){p.socket.leave(overworld.room);p.socket.join(ctx.room);sendInstanceSnapshot(p,ctx);p.socket.emit('notice',course?'Course preview — first wave only; no timer or ranking.':'Private trial preview — no progression or ranking.');}
  return ctx;
 }
 function discardPrivateInstance(p){
@@ -548,6 +575,23 @@ io.on('connection',socket=>{
   socket.emit('spawnZone',spawnZone());if(canManageAnchors(p)){socket.emit('playerAnchor',anchors.player);sendNpcAnchors(socket);}
    socket.emit('welcome',{id:socket.id,character:publicCharacter(p),abilities:abilitySlots(p),account:publicAccount(account)});
  });
+ // All authoring mutations are explicit, editor-only, and revision-checked.
+ let lastCourseWrite=-Infinity;
+ const courseRequest=(fn,write=false)=>(v,ack)=>{
+  if(typeof ack!=='function')return;
+  try{if(write){if(Date.now()-lastCourseWrite<500)throw Error('Please wait before saving again.');lastCourseWrite=Date.now();}
+   ack({ok:true,data:fn(v||{})});
+  }catch(e){ack({ok:false,error:e.message});}
+ };
+ socket.on('courseList',courseRequest(()=>courseList(p)));
+ socket.on('courseGet',courseRequest(v=>getCourse(p,v.id)));
+ socket.on('courseSave',courseRequest(v=>saveCourse(p,v),true));
+ socket.on('courseDelete',courseRequest(v=>deleteCourse(p,v.id,v.revision),true));
+ socket.on('coursePreview',courseRequest(v=>{
+  const course=getCourse(p,v.id);if(course.revision!==v.revision)throw Error('Course changed; reopen it before previewing.');
+  if(!enterPrivatePreview(p,Date.now(),course))throw Error('Preview unavailable. Wait until out of combat.');
+  return true;
+ }));
  socket.on('enterTrialPreview',()=>{if(!enterPrivatePreview(p))socket.emit('notice','Preview unavailable. Editor permission and no recent combat are required.');});
  socket.on('exitTrialPreview',()=>{if(p)exitPrivateInstance(p);});
  socket.on('editTile',v=>{
