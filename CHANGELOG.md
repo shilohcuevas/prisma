@@ -113,3 +113,8 @@ Version labels below distinguish **released public builds** from experiments. Da
 - Added server-owned, character-persistent quests with parallel objectives in sequential chapters, explicit once-only General Mastery rewards, and optional single-quest tracking.
 - Adventure Book UI with progress, claim and track actions, HUD tracker and configurable J shortcut; existing custom bindings preserved. Five provisional quests exercise NPC combat and existing health progression.
 - Ten new quest tests and one new controls migration test; all 51 automated tests passed. Existing mastery, currencies, rune acquisition, world and account data retained. Local acceptance, expanded content, achievements/discovery journal and final balance pending; no deployment or merge.
+
+## 0.3.0 development — Stage 10B.1 Guide prototype (unreleased)
+- Added a friendly, non-combat Guide near player spawn, clickable greeting, dialogue, gold map marker, and first-login HUD hints using configured keys. New characters may optionally receive an Adventure Book; ownership persists independently of quest progress, existing characters grandfathered.
+- Guide placement derives from spawn and valid land; server checks range and line of sight at dialogue and acquisition. No terrain changes, auto-placement of hostile habitats, or production deployment. Existing randomized spawn retained.
+- Five new Guide/ownership tests, all 56 automated tests passed; local browser, multiplayer and FPS acceptance pending. Future independent friendly NPC editor tools, expanded quest content and achievements deferred to later checkpoints.

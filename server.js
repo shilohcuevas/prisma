@@ -1,5 +1,5 @@
 import express from 'express';
-import {initAdventure,recordAdventure,claimAdventure,trackAdventure,publicAdventure} from './lib/adventure.js';
+import {initAdventure,receiveAdventure,recordAdventure,claimAdventure,trackAdventure,publicAdventure} from './lib/adventure.js';
 import {randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual, createHash} from 'node:crypto';
 import {promisify} from 'node:util';
 const scrypt=promisify(scryptCallback);
@@ -122,7 +122,26 @@ function anchorCandidates(a){const candidates=[];for(let dy=-a.radius;dy<=a.radi
 function spawnPosition(){const choices=anchorCandidates(anchors.player);if(!choices.length)throw Error('Player spawn anchor has no valid land; restore or repair terrain.');return choices[Math.floor(Math.random()*choices.length)];}
 function spawnZone(){const a=anchors.player;return {...anchorCenter(a),radius:a.swapRadius*32};}
 function canManageAnchors(p){return !!p&&['admin','editor'].includes(accounts[p.accountId]?.role);}
-function broadcastAnchor(){io.emit('spawnZone',spawnZone());for(const p of players.values())if(canManageAnchors(p))io.to(p.id).emit('playerAnchor',anchors.player);}
+// The prototype Guide is derived from the persistent spawn anchor, not a combat target.
+const GUIDE_RANGE=96;
+let guide=null;
+function chooseGuide(){
+ const center=anchorCenter(anchors.player),choices=anchorCandidates(anchors.player);
+ const base=choices.reduce((best,v)=>!best||npcDistance(v,center)<npcDistance(best,center)?v:best,null);
+ if(!base)return null;
+ for(const [dx,dy] of [[0,-2],[2,0],[0,2],[-2,0],[0,-1],[1,0],[0,1],[-1,0],[0,0]]){
+  const x=base.x+dx*TILE,y=base.y+dy*TILE;
+  if(validPosition(x,y)&&world.tiles[Math.floor(y/TILE)]?.[Math.floor(x/TILE)]!==2&&clearPath(base.x,base.y,x,y))return {id:'guide',name:'The Guide',x,y,range:GUIDE_RANGE};
+ }
+ return null;
+}
+function updateGuide(){const next=chooseGuide();if(guide?.x!==next?.x||guide?.y!==next?.y){guide=next;io.emit('guide',guide);}}
+function canSpeakGuide(p,id){return !!p&&p.hp>0&&!!guide&&id===guide.id&&npcDistance(p,guide)<=GUIDE_RANGE&&clearPath(p.x,p.y,guide.x,guide.y);}
+function grantGuideBook(p,id){
+ if(!canSpeakGuide(p,id)||!receiveAdventure(p.character))return false;
+ sendProgress(p);return true;
+}
+function broadcastAnchor(){updateGuide();io.emit('spawnZone',spawnZone());for(const p of players.values())if(canManageAnchors(p))io.to(p.id).emit('playerAnchor',anchors.player);}
 
 const DUMMY_MASTERY=15;
 
@@ -419,6 +438,7 @@ io.on('connection',socket=>{
   if(!account){socket.disconnect(true);return;}
   const accountId=account.id;
   for(const other of players.values())if(other.accountId===accountId){socket.emit('notice','Account already online in another tab.');socket.disconnect(true);return;}
+  const existing=Object.hasOwn(characters,accountId);
   const saved=characters[accountId]||defaultCharacter();
   const character={...defaultCharacter(),...saved};
   for(const k of ['gold','mastery','damageLevel','healthLevel','speedLevel']){
@@ -426,13 +446,14 @@ io.on('connection',socket=>{
   }
   // Legacy records lack mastery. Persist both balances together to prevent repeat conversion.
   if(!Object.hasOwn(saved,'mastery')){character.mastery=character.gold;character.gold=0;}
-  initAbilityMastery(character);initLoadout(character);initAdventure(character);
+  initAbilityMastery(character);initLoadout(character);initAdventure(character,existing);
   const st=stats(character);
   p={id:socket.id,accountId,username:account.username,character,...spawnPosition(),angle:0,color:`hsl(${Math.floor(Math.random()*360)} 75% 58%)`,hp:st.maxHp,lastCast:{},dash:null,slamCast:null,lastCombat:null,input:{x:0,y:0}};
   characters[accountId]=character;
   saveCharacters();
   players.set(socket.id,p);
   socket.emit('worldSnapshot',world);
+  socket.emit('guide',guide);
   socket.emit('spawnZone',spawnZone());if(canManageAnchors(p)){socket.emit('playerAnchor',anchors.player);sendNpcAnchors(socket);}
    socket.emit('welcome',{id:socket.id,character:publicCharacter(p),abilities:abilitySlots(p),account:publicAccount(account)});
  });
@@ -448,10 +469,19 @@ io.on('connection',socket=>{
   const a=anchors.player;if(Math.abs(x-a.x)<=a.radius&&Math.abs(y-a.y)<=a.radius&&!anchorCandidates(a).length){world.tiles[y][x]=oldTile;socket.emit('notice','Cannot block the last valid player spawn tile.');return;}
   queueWorldSave();
   io.emit('tileChanged',{x,y,tile});
+  if(!guide||Math.hypot((x+.5)*TILE-guide.x,(y+.5)*TILE-guide.y)<=TILE*4)updateGuide();
  });
  socket.on('input',v=>{if(!p||!v||typeof v!=='object')return;const x=Number(v.x),y=Number(v.y),a=Number(v.angle);if(!Number.isFinite(x)||!Number.isFinite(y)||!Number.isFinite(a))return;p.input={x:clamp(x,-1,1),y:clamp(y,-1,1)};p.angle=a;});
  socket.on('castAbility',v=>{
   const cast=tryCastAbility(p,v);if(cast)socket.emit('abilityCast',cast);
+ });
+ socket.on('speakGuide',v=>{
+  if(!canSpeakGuide(p,v?.id)){if(p)socket.emit('notice','Move closer to the Guide to speak.');return;}
+  socket.emit('guideDialogue',{id:guide.id,owned:p.character.adventure.owned});
+ });
+ socket.on('receiveBook',v=>{
+  if(!grantGuideBook(p,v?.id)){if(p)socket.emit('guideError','Move closer to the Guide and try again. If you already own the book, open it from the HUD.');return;}
+  socket.emit('bookReceived');
  });
  socket.on('claimQuest',v=>{
   if(!p)return;
@@ -537,6 +567,7 @@ let previous=Date.now();setInterval(()=>{const now=Date.now(),dt=Math.min((now-p
 }
 io.emit('state',{players:Array.from(players.values(),({id,username,x,y,angle,color,hp,character,slamCast})=>({id,username,x,y,angle,color,hp,maxHp:stats(character).maxHp,slamWindup:slamCast?{range:slamCast.range,remainingMs:Math.max(0,slamCast.until-now)}:null})),projectiles,dummies,wildlife:[...wildlife.values()].map(({id,species,x,y,hp,maxHp,angle,hop,state,attackAngle,attackUntil})=>({id,species,x,y,hp,maxHp,angle,hopping:!!hop,state,attackAngle,windupRemainingMs:state==='windup'?Math.max(0,attackUntil-now):0})),combatEvents:combatEvents.splice(0)});},1000/30);
 if(!anchorCandidates(anchors.player).length)throw Error('No valid player spawn tile; restore or repair terrain before starting.');
+guide=chooseGuide();
 const PORT=Number(process.env.PORT)||3000;server.listen(PORT,'0.0.0.0',()=>console.log(`Prisma 0.2.0 listening on port ${PORT}; save directory: ${dataDir}`));
 
 

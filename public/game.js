@@ -5,15 +5,16 @@ const mapCtx=mapCanvas.getContext('2d'),miniCtx=mini.getContext('2d'),mapTerrain
 let mapZoom=1,mapX=0,mapY=0,mapDrag=null,lastMapDraw=0;
 const masteryPanel=document.getElementById('masteryPanel'),masteryContent=document.getElementById('masteryContent'),masteryButton=document.getElementById('masteryButton');
 const adventurePanel=document.getElementById('adventurePanel'),adventureButton=document.getElementById('adventureButton'),questTracker=document.getElementById('questTracker');let adventureSignature='';
+const guideDialog=document.getElementById('guideDialog'),guideBubble=document.getElementById('guideBubble'),onboarding=document.getElementById('onboarding');let guide=null,guideRequestUntil=0;
 const hudRoot=document.getElementById('hud'),combatHud=document.getElementById('combatHud'),mapHint=document.getElementById('mapHint'),perfPanel=document.getElementById('perfPanel'),settingsPanel=document.getElementById('settingsPanel');
 const hpFill=document.getElementById('hpFill'),hpText=document.getElementById('hpText'),hpTrack=hpFill.parentElement,hudName=document.getElementById('hudName'),hudMastery=document.getElementById('hudMastery'),hudGold=document.getElementById('hudGold');
 const hudSlots=[0,1,2].map(i=>{const el=document.getElementById('slot'+i);return {el,key:el.querySelector('.key'),name:el.querySelector('.slotName'),symbol:el.querySelector('.symbol'),level:el.querySelector('.level'),cd:el.querySelector('.cooldown'),fill:el.querySelector('.cdFill')};});
 const symbols={magic_bolt:'✦',cleave:'⚔',dash:'➤',stone_slam:'◆'};
 function setText(el,value){value=String(value);if(el.textContent!==value)el.textContent=value;}
-function setHudVisible(visible){hudRoot.hidden=combatHud.hidden=mapHint.hidden=!visible;if(!visible){perfPanel.hidden=true;questTracker.hidden=true;}}
+function setHudVisible(visible){hudRoot.hidden=combatHud.hidden=mapHint.hidden=!visible;if(!visible){perfPanel.hidden=true;questTracker.hidden=true;onboarding.hidden=true;guideBubble.hidden=true;}}
 function refreshHud(){if(!myId||!character)return;const me=players.find(p=>p.id===myId);const max=character.maxHp||100,hp=me?.hp??max;hpFill.style.width=Math.max(0,Math.min(100,hp/max*100))+'%';hpTrack.setAttribute('aria-valuemax',String(max));hpTrack.setAttribute('aria-valuenow',String(hp));setText(hpText,Math.round(hp*100)/100+' / '+max+' HP');setText(hudName,currentAccount?.username||'Character');setText(hudMastery,character.mastery);setText(hudGold,character.gold);setText(status,players.length+' online · '+(inSpawnRing()?'Spawn ring':'Wilderness')+' · '+learnedAbilities.reduce((n,a)=>n+a.points,0)+' ability pts');}
 function refreshSlots(now){for(let i=0;i<3;i++){const a=abilitySlots[i],v=hudSlots[i];const charging=a?.id==='stone_slam'&&players.find(p=>p.id===myId)?.slamWindup;const remaining=a?Math.max(0,a.cooldownMs-(now-(castTimes[i]??-Infinity))):0;v.el.classList.toggle('empty',!a);v.el.classList.toggle('ready',!!a&&remaining===0);v.el.style.setProperty('--slot-accent',a?.color||'#81959e');setText(v.name,a?.name||'Empty');setText(v.symbol,a?symbols[a.id]||'✦':'—');setText(v.level,a?'L'+a.level:'');setText(v.cd,charging?'Charging':a?(remaining>0?(remaining/1000).toFixed(1)+'s':'Ready'):'Unassigned');v.fill.style.width=(a?100*(1-remaining/a.cooldownMs):0)+'%';}}
-function setSettings(open){if(open&&(!adventurePanel.hidden||!myId||!mapPanel.hidden||!masteryPanel.hidden||!adminPanel.hidden||editing))return;settingsPanel.hidden=!open;keys.clear();primaryHeld=false;bindingCapture=null;if(open)renderControls();else document.getElementById('bindingStatus').textContent='';}
+function setSettings(open){if(open&&(!guideDialog.hidden||!adventurePanel.hidden||!myId||!mapPanel.hidden||!masteryPanel.hidden||!adminPanel.hidden||editing))return;settingsPanel.hidden=!open;keys.clear();primaryHeld=false;bindingCapture=null;if(open)renderControls();else document.getElementById('bindingStatus').textContent='';}
 const bindingStatus=document.getElementById('bindingStatus');
 function updateBindingLabels(){
  for(let i=0;i<3;i++)setText(hudSlots[i].key,codeLabel(bindings['slot'+i]));
@@ -26,7 +27,7 @@ function updateBindingLabels(){
  setText(document.getElementById('perfLabel'),'Performance overlay ('+codeLabel(bindings.perf)+')');
  setText(editorToggle,(editing?'Exit editor':'Editor')+' ('+codeLabel(bindings.editor)+')');
  const names=['Grass','Dirt','Water','Stone','Trees'];for(const button of document.querySelectorAll('[data-tile]'))setText(button,codeLabel(bindings['tile'+button.dataset.tile])+' '+names[Number(button.dataset.tile)]);
- if(!masteryPanel.hidden)renderMastery();updateQuestTracker();
+ if(!masteryPanel.hidden)renderMastery();updateQuestTracker();updateOnboarding();
 }
 function renderControls(){
  const list=document.getElementById('bindingsList');list.replaceChildren();
@@ -67,12 +68,54 @@ document.getElementById('menuLogout').onclick=()=>document.getElementById('logou
 document.getElementById('perfToggle').onchange=e=>setPerf(e.target.checked);
 
 function setAdventure(open){
- if(open&&(!myId||!character?.adventure||editing||!mapPanel.hidden||!masteryPanel.hidden||!adminPanel.hidden||!settingsPanel.hidden))return;
+ if(open&&character?.adventure?.owned===false){notice="Speak with the Guide near spawn to receive your Adventure Book.";noticeUntil=performance.now()+3500;return;}
+ if(open&&(!guideDialog.hidden||!myId||!character?.adventure||editing||!mapPanel.hidden||!masteryPanel.hidden||!adminPanel.hidden||!settingsPanel.hidden))return;
  adventurePanel.hidden=!open;keys.clear();primaryHeld=false;if(open)renderAdventure();
 }
 function syncAdventure(){
  const next=JSON.stringify(character?.adventure||null);
- if(next===adventureSignature)return;adventureSignature=next;updateQuestTracker();if(!adventurePanel.hidden)renderAdventure();
+ if(next===adventureSignature)return;adventureSignature=next;updateQuestTracker();updateOnboarding();if(!adventurePanel.hidden)renderAdventure();
+}
+function updateOnboarding(){
+ onboarding.hidden=!myId||editing||character?.adventure?.owned!==false;
+ if(onboarding.hidden)return;
+ setText(document.getElementById('introMove'),'Move: '+['up','left','down','right'].map(k=>codeLabel(bindings[k])).join(' / '));
+ setText(document.getElementById('introCenter'),'Center camera: '+codeLabel(bindings.center));
+ setText(document.getElementById('introMenu'),'Menu & settings: '+codeLabel(bindings.menu));
+ const me=players.find(p=>p.id===myId);
+ if(!guide||!me)return;
+ const dx=guide.x-me.x,dy=guide.y-me.y,d=Math.hypot(dx,dy);
+ const bearing=['E','SE','S','SW','W','NW','N','NE'][((Math.round(Math.atan2(dy,dx)/(Math.PI/4))%8)+8)%8];
+ setText(document.getElementById('guideDirection'),d<=guide.range?'Speak with the Guide nearby.':'Guide: '+bearing+' · '+Math.ceil(d/TILE)+' tiles (gold map marker)');
+}
+function closeGuide(){guideDialog.hidden=true;keys.clear();primaryHeld=false;}
+function guideAvailable(){return myId&&guide&&!editing&&guideDialog.hidden&&adventurePanel.hidden&&settingsPanel.hidden&&masteryPanel.hidden&&mapPanel.hidden&&adminPanel.hidden;}
+function speakGuide(){
+ if(!guideAvailable()||performance.now()<guideRequestUntil)return;
+ guideRequestUntil=performance.now()+500;keys.clear();primaryHeld=false;socket.emit('speakGuide',{id:guide.id});
+}
+guideBubble.onclick=speakGuide;
+document.getElementById('guideClose').onclick=closeGuide;
+document.getElementById('receiveBook').onclick=()=>{if(!guideDialog.hidden&&guide)socket.emit('receiveBook',{id:guide.id});};
+socket.on('guide',g=>{guide=g;closeGuide();updateOnboarding();});
+socket.on('guideDialogue',d=>{
+ if(!guideAvailable()||d.id!==guide.id)return;
+ setText(document.getElementById('guideWelcome'),d.owned?'Welcome back, traveler. Your journey is your own now.':'Welcome to Prisma, traveler. In this world, your strength grows through experience. Defeat creatures to earn General Mastery, and use your runes to grow their individual mastery.');
+ setText(document.getElementById('guideInstructions'),(d.owned?'Your Adventure Book is always available with ':'Take this Adventure Book. It will guide your first journey. Press ')+codeLabel(bindings.adventure)+(d.owned?'.': ' whenever you need guidance. Your first adventure awaits.'));
+ document.getElementById('receiveBook').hidden=d.owned;
+ guideDialog.hidden=false;guideBubble.hidden=true;keys.clear();primaryHeld=false;
+ document.getElementById(d.owned?'guideClose':'receiveBook').focus();
+});
+socket.on('guideError',msg=>{if(!guideDialog.hidden)setText(document.getElementById('guideInstructions'),msg);});
+socket.on('bookReceived',()=>{closeGuide();setAdventure(true);});
+function drawGuide(){
+ if(!guide||!myId){guideBubble.hidden=true;return;}
+ const {x,y}=guide,sx=(x-camera.x)*zoom,sy=(y-camera.y)*zoom;
+ const visible=sx>=0&&sx<=W&&sy>=0&&sy<=H;
+ guideBubble.hidden=!visible||!guideAvailable()||sy<65;
+ if(!visible)return;
+ ctx.save();ctx.fillStyle='#b39a62';ctx.fillRect(x-12,y-9,24,21);ctx.fillStyle='#e6bf91';ctx.beginPath();ctx.arc(x,y-9,8,0,Math.PI*2);ctx.fill();ctx.fillStyle='#695234';ctx.fillRect(x+6,y-3,9,13);ctx.strokeStyle='#f1d38a';ctx.strokeRect(x+6,y-3,9,13);ctx.restore();
+ if(!guideBubble.hidden){guideBubble.style.left=Math.max(75,Math.min(W-75,sx))+'px';guideBubble.style.top=(sy-16*zoom)+'px';setText(document.getElementById('guideBubbleText'),character?.adventure?.owned===false?'! Welcome, traveler!':'Speak');}
 }
 function updateQuestTracker(){
  const book=character?.adventure,q=book?.chapters.flatMap(c=>c.quests).find(q=>q.id===book.tracked);
@@ -109,7 +152,7 @@ function renderAdventure(){
 }
 adventureButton.onclick=()=>setAdventure(adventurePanel.hidden);
 document.getElementById('adventureClose').onclick=()=>setAdventure(false);
-function setMastery(open){if(open)setSettings(false);if(open&&(!adventurePanel.hidden||!myId||editing||!mapPanel.hidden||!adminPanel.hidden))return;masteryPanel.hidden=!open;keys.clear();primaryHeld=false;if(open)renderMastery();}
+function setMastery(open){if(open)setSettings(false);if(open&&(!guideDialog.hidden||!adventurePanel.hidden||!myId||editing||!mapPanel.hidden||!adminPanel.hidden))return;masteryPanel.hidden=!open;keys.clear();primaryHeld=false;if(open)renderMastery();}
 function inSpawnRing(){const p=players.find(p=>p.id===myId);return !!p&&!!spawnZone&&Math.hypot(p.x-spawnZone.x,p.y-spawnZone.y)<=spawnZone.radius;}
 function syncAbilities(list){learnedAbilities=list||[];abilitySlots=(character?.loadout||[null,null,null]).map(id=>learnedAbilities.find(a=>a.id===id)||null);castTimes=abilitySlots.map(a=>a?performance.now()-a.cooldownMs+a.remainingMs:-Infinity);if(!masteryPanel.hidden)renderMastery();}
 function updateSwapAccess(){const charging=!!players.find(p=>p.id===myId)?.slamWindup,allowed=inSpawnRing()&&!charging;const info=document.getElementById('swapStatus');if(info)info.textContent=charging?'Casting — rune swaps locked.':allowed?'Inside spawn ring — rune swaps allowed.':'Outside spawn ring — rune swaps locked.';for(const select of document.querySelectorAll('[data-ability-slot]'))select.disabled=!allowed;}
@@ -133,8 +176,8 @@ function renderMastery(){
 masteryButton.onclick=()=>setMastery(masteryPanel.hidden);document.getElementById('masteryClose').onclick=()=>setMastery(false);
 
 function rebuildMap(){mapTerrain.width=mapTerrain.height=world.size;for(let y=0;y<world.size;y++)for(let x=0;x<world.size;x++){mt.fillStyle=colors[world.tiles[y][x]];mt.fillRect(x,y,1,1);}}
-function setMap(open){if(open){setSettings(false);setMastery(false);setAdventure(false);}if(open&&(!currentAccount||!world||!adminPanel.hidden))return;mapPanel.hidden=!open;keys.clear();primaryHeld=false;mapDrag=null;if(open){mapZoom=1;mapX=mapY=0;drawMaps();}}
-function drawMap(c,w,h,scale,cx,cy){c.clearRect(0,0,w,h);c.fillStyle='#101b22';c.fillRect(0,0,w,h);c.imageSmoothingEnabled=false;const ox=w/2-cx*scale,oy=h/2-cy*scale;c.drawImage(mapTerrain,ox,oy,world.size*scale,world.size*scale);if(spawnZone){c.save();c.strokeStyle='#9fe5b4';c.lineWidth=1.5;c.beginPath();c.arc(ox+spawnZone.x/TILE*scale,oy+spawnZone.y/TILE*scale,spawnZone.radius/TILE*scale,0,Math.PI*2);c.stroke();c.restore();}for(const p of players){const x=ox+p.x/TILE*scale,y=oy+p.y/TILE*scale;c.save();c.translate(x,y);c.fillStyle=p.id===myId?'#fff':'#ffb45c';c.strokeStyle='#17242d';c.lineWidth=1.5;c.beginPath();if(p.id===myId){c.rotate(p.angle);c.moveTo(7,0);c.lineTo(-4,-4);c.lineTo(-4,4);c.closePath();}else c.arc(0,0,3,0,Math.PI*2);c.fill();c.stroke();c.restore();}}
+function setMap(open){if(open&&!guideDialog.hidden)return;if(open){setSettings(false);setMastery(false);setAdventure(false);}if(open&&(!currentAccount||!world||!adminPanel.hidden))return;mapPanel.hidden=!open;keys.clear();primaryHeld=false;mapDrag=null;if(open){mapZoom=1;mapX=mapY=0;drawMaps();}}
+function drawMap(c,w,h,scale,cx,cy){c.clearRect(0,0,w,h);c.fillStyle='#101b22';c.fillRect(0,0,w,h);c.imageSmoothingEnabled=false;const ox=w/2-cx*scale,oy=h/2-cy*scale;c.drawImage(mapTerrain,ox,oy,world.size*scale,world.size*scale);if(spawnZone){c.save();c.strokeStyle='#9fe5b4';c.lineWidth=1.5;c.beginPath();c.arc(ox+spawnZone.x/TILE*scale,oy+spawnZone.y/TILE*scale,spawnZone.radius/TILE*scale,0,Math.PI*2);c.stroke();c.restore();}if(guide){const x=ox+guide.x/TILE*scale,y=oy+guide.y/TILE*scale;c.fillStyle="#e5bd6b";c.strokeStyle="#17242d";c.beginPath();c.moveTo(x,y-5);c.lineTo(x+5,y);c.lineTo(x,y+5);c.lineTo(x-5,y);c.closePath();c.fill();c.stroke();}for(const p of players){const x=ox+p.x/TILE*scale,y=oy+p.y/TILE*scale;c.save();c.translate(x,y);c.fillStyle=p.id===myId?'#fff':'#ffb45c';c.strokeStyle='#17242d';c.lineWidth=1.5;c.beginPath();if(p.id===myId){c.rotate(p.angle);c.moveTo(7,0);c.lineTo(-4,-4);c.lineTo(-4,4);c.closePath();}else c.arc(0,0,3,0,Math.PI*2);c.fill();c.stroke();c.restore();}}
 function drawMaps(){if(!world||!currentAccount||!mapTerrain.width)return;const me=players.find(p=>p.id===myId);if(me){drawMap(miniCtx,mini.width,mini.height,mini.width/64,me.x/TILE,me.y/TILE);}if(!mapPanel.hidden){const w=Math.max(1,mapCanvas.clientWidth),h=Math.max(1,mapCanvas.clientHeight);if(mapCanvas.width!==w||mapCanvas.height!==h){mapCanvas.width=w;mapCanvas.height=h;}drawMap(mapCtx,w,h,Math.min(w,h)/world.size*mapZoom,world.size/2+mapX,world.size/2+mapY);}}
 mapButton.onclick=()=>setMap(mapPanel.hidden);mini.onclick=()=>setMap(true);document.getElementById('mapClose').onclick=()=>setMap(false);document.getElementById('mapReset').onclick=()=>{mapZoom=1;mapX=mapY=0;};
 mapCanvas.addEventListener('wheel',e=>{e.preventDefault();mapZoom=Math.max(1,Math.min(12,mapZoom*(e.deltaY<0?1.2:1/1.2)));},{passive:false});
@@ -143,7 +186,7 @@ mapCanvas.addEventListener('pointermove',e=>{if(!mapDrag)return;const scale=Math
 for(const event of ['pointerup','pointercancel','lostpointercapture'])mapCanvas.addEventListener(event,()=>mapDrag=null);
 function adminFeedback(message,error=false){adminMessage.textContent=message;adminMessage.classList.toggle('error',error);}
 function canEdit(){return currentAccount&&['admin','editor'].includes(currentAccount.role);}
-function setEditing(value){if(value){setSettings(false);setAdventure(false);}setNpcMode(null);placingSpawn=false;document.getElementById('spawnPlace').classList.remove('active');if(value){setMastery(false);socket.emit('getPlayerAnchor');}editing=Boolean(value&&canEdit());editorBar.hidden=!editing;editorToggle.hidden=!canEdit();editorToggle.textContent=(editing?'Exit editor':'Editor')+' ('+codeLabel(bindings.editor)+')';keys.clear();primaryHeld=false;lastPaintKey='';updateQuestTracker();}
+function setEditing(value){if(value){closeGuide();setSettings(false);setAdventure(false);}setNpcMode(null);placingSpawn=false;document.getElementById('spawnPlace').classList.remove('active');if(value){setMastery(false);socket.emit('getPlayerAnchor');}editing=Boolean(value&&canEdit());editorBar.hidden=!editing;editorToggle.hidden=!canEdit();editorToggle.textContent=(editing?'Exit editor':'Editor')+' ('+codeLabel(bindings.editor)+')';keys.clear();primaryHeld=false;lastPaintKey='';updateQuestTracker();updateOnboarding();}
 function closeAdmin(){adminPanel.hidden=true;keys.clear();if(adminTimer!==null){clearInterval(adminTimer);adminTimer=null;}}
 async function refreshAdmin(){if(adminPanel.hidden||adminBusy)return;try{const data=await api('/api/admin/accounts');if(adminPanel.hidden)return;adminAccounts.replaceChildren();const entries=data.accounts||[];const online=entries.filter(a=>a.online).length;adminSummary.textContent=`${entries.length} registered account(s) · ${online} online · ${entries.filter(a=>a.role==='editor').length} creative editor(s)`;for(const account of entries){const row=document.createElement('div');row.className='adminRow';const info=document.createElement('div');const name=document.createElement('div');name.className='adminName';name.textContent=account.username;const meta=document.createElement('div');meta.className='adminMeta';meta.textContent=`${account.role==='admin'?'Administrator':account.role==='editor'?'Creative Editor':'Player'} · ${account.online?'Online':'Offline'}`;info.append(name,meta);row.append(info);if(account.role!=='admin'){const actions=document.createElement('div');actions.className='adminActions';const button=document.createElement('button');button.type='button';button.textContent=account.role==='editor'?'Revoke editor':'Grant editor';button.addEventListener('click',async()=>{if(adminBusy)return;const role=account.role==='editor'?'player':'editor';if(!confirm(`${role==='editor'?'Grant Creative Editor access to':'Revoke Creative Editor access from'} ${account.username}?`))return;adminBusy=true;button.disabled=true;try{await api('/api/admin/role',{accountId:account.id,role});adminFeedback(`${account.username} is now ${role==='editor'?'a Creative Editor':'a Player'}.`);}catch(e){adminFeedback(e.message,true);}finally{adminBusy=false;await refreshAdmin();}});actions.append(button);row.append(actions);}adminAccounts.append(row);}if(!entries.length)adminAccounts.textContent='No accounts found.';}catch(e){adminFeedback(e.message,true);if(/access|sign in/i.test(e.message))closeAdmin();}}
 editorToggle.addEventListener('click',()=>setEditing(!editing));document.querySelectorAll('[data-tile]').forEach(button=>button.addEventListener('click',()=>{selectedTile=Number(button.dataset.tile);document.querySelectorAll('[data-tile]').forEach(b=>b.classList.toggle('active',b===button));}));
@@ -151,13 +194,13 @@ adminButton.addEventListener('click',()=>{if(currentAccount?.role!=='admin')retu
 
 async function api(url,body){const r=await fetch(url,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',...(body===undefined?{}:{body:JSON.stringify(body)})});const d=await r.json();if(!r.ok)throw new Error(d.error||'Request failed');return d;}
 function showAccount(account){keys.clear();primaryHeld=false;currentAccount=account;accountName.textContent=account.username;auth.hidden=true;accountBox.hidden=false;mini.hidden=false;setEditing(false);adminButton.hidden=account.role!=='admin';if(account.role!=='admin')closeAdmin();if(!socket.connected)socket.connect();}
-function showLogin(){setAdventure(false);adventureSignature='';setSettings(false);setHudVisible(false);npcAnchors=[];wildlife=[];playerAnchor=null;spawnZone=null;setMastery(false);setMap(false);mini.hidden=true;keys.clear();primaryHeld=false;currentAccount=null;myId=null;character=null;players=[];socket.disconnect();auth.hidden=false;accountBox.hidden=true;setEditing(false);adminButton.hidden=true;closeAdmin();}
+function showLogin(){closeGuide();guide=null;guideRequestUntil=0;setAdventure(false);adventureSignature='';setSettings(false);setHudVisible(false);npcAnchors=[];wildlife=[];playerAnchor=null;spawnZone=null;setMastery(false);setMap(false);mini.hidden=true;keys.clear();primaryHeld=false;currentAccount=null;myId=null;character=null;players=[];socket.disconnect();auth.hidden=false;accountBox.hidden=true;setEditing(false);adminButton.hidden=true;closeAdmin();}
 document.getElementById('authForm').addEventListener('submit',async e=>{e.preventDefault();authError.textContent='';try{const d=await api('/api/login',{username:document.getElementById('username').value,password:document.getElementById('password').value});showAccount(d.account);}catch(e){authError.textContent=e.message;}});
 document.getElementById('registerButton').addEventListener('click',async()=>{authError.textContent='';try{const d=await api('/api/register',{username:document.getElementById('username').value,password:document.getElementById('password').value});showAccount(d.account);}catch(e){authError.textContent=e.message;}});
 document.getElementById('renameButton').addEventListener('click',async()=>{const username=prompt('New username (3–20 letters, numbers, underscores):',currentAccount?.username||'');if(username===null)return;try{const d=await api('/api/username',{username});showAccount(d.account);}catch(e){alert(e.message);}});
 document.getElementById('logoutButton').addEventListener('click',async()=>{try{await api('/api/logout',{});}catch(e){alert(e.message);}showLogin();});
 api('/api/me').then(d=>showAccount(d.account)).catch(()=>showLogin());
-socket.on('connect',()=>socket.emit('join'));socket.on('connect_error',e=>{status.textContent=e.message;if(e.message.includes('sign in'))showLogin();});socket.on('disconnect',()=>{myId=null;setAdventure(false);adventureSignature='';setSettings(false);setMastery(false);setHudVisible(false);});
+socket.on('connect',()=>socket.emit('join'));socket.on('connect_error',e=>{status.textContent=e.message;if(e.message.includes('sign in'))showLogin();});socket.on('disconnect',()=>{closeGuide();guide=null;guideRequestUntil=0;myId=null;setAdventure(false);adventureSignature='';setSettings(false);setMastery(false);setHudVisible(false);});
 socket.on('character',c=>{character=c;syncAbilities(c.abilities);refreshHud();syncAdventure();});
 socket.on('spawnZone',z=>{spawnZone=z;if(!masteryPanel.hidden)updateSwapAccess();});
 socket.on('playerAnchor',a=>{playerAnchor=a;document.getElementById('spawnRadius').value=a.radius;document.getElementById('swapRadius').value=a.swapRadius;document.getElementById('spawnLocation').textContent='Current spawn: '+a.x+', '+a.y;});
@@ -181,13 +224,14 @@ document.getElementById('npcDelete').onclick=()=>{const a=selectedNpc();if(editi
 
 socket.on('notice',msg=>{notice=msg;noticeUntil=performance.now()+3200;});const colors=['#508b4b','#8b6744','#2877ad','#777b83','#225b31'];let W=innerWidth,H=innerHeight,dpr=1;
 function resize(){W=innerWidth;H=innerHeight;dpr=Math.min(devicePixelRatio||1,2);canvas.width=Math.round(W*dpr);canvas.height=Math.round(H*dpr);canvas.style.width=W+'px';canvas.style.height=H+'px';ctx.setTransform(dpr,0,0,dpr,0,0);}addEventListener('resize',resize);resize();
-fetch('/api/world').then(r=>r.json()).then(data=>{if(world)return;world=data;rebuildMap();camera.x=world.size*TILE/2-W/(2*zoom);camera.y=world.size*TILE/2-H/(2*zoom);}).catch(()=>status.textContent='Could not load world');socket.on('worldSnapshot',data=>{world=data;terrainChunks.clear();rebuildMap();});socket.on('welcome',d=>{myId=d.id;character=d.character;syncAbilities(d.abilities||d.character.abilities);attemptTimes=[];seenEvents.clear();combatFx=[];setHudVisible(true);setPerf(showPerf);refreshHud();refreshSlots(performance.now());syncAdventure();});socket.on('state',d=>{players=d.players;projectiles=d.projectiles;dummies=d.dummies;wildlife=d.wildlife||[];if(!masteryPanel.hidden)updateSwapAccess();for(const ev of d.combatEvents||[]){if(seenEvents.has(ev.id))continue;seenEvents.add(ev.id);combatFx.push({...ev,born:performance.now()});if(ev.target===myId){hitFlashUntil=performance.now()+220;if(ev.type==='death')deathFlashUntil=performance.now()+800;}}if(seenEvents.size>500)seenEvents.clear();refreshHud()});
+fetch('/api/world').then(r=>r.json()).then(data=>{if(world)return;world=data;rebuildMap();camera.x=world.size*TILE/2-W/(2*zoom);camera.y=world.size*TILE/2-H/(2*zoom);}).catch(()=>status.textContent='Could not load world');socket.on('worldSnapshot',data=>{world=data;terrainChunks.clear();rebuildMap();});socket.on('welcome',d=>{myId=d.id;character=d.character;syncAbilities(d.abilities||d.character.abilities);attemptTimes=[];seenEvents.clear();combatFx=[];setHudVisible(true);setPerf(showPerf);refreshHud();refreshSlots(performance.now());syncAdventure();});socket.on('state',d=>{players=d.players;projectiles=d.projectiles;dummies=d.dummies;wildlife=d.wildlife||[];if(!masteryPanel.hidden)updateSwapAccess();for(const ev of d.combatEvents||[]){if(seenEvents.has(ev.id))continue;seenEvents.add(ev.id);combatFx.push({...ev,born:performance.now()});if(ev.target===myId){hitFlashUntil=performance.now()+220;if(ev.type==='death')deathFlashUntil=performance.now()+800;}}if(seenEvents.size>500)seenEvents.clear();refreshHud();updateOnboarding()});
 function recenterCamera(){
  const me=players.find(p=>p.id===myId);if(!me||!world)return;
  Object.assign(camera,centerCameraPosition(me,W,H,zoom,world.size*TILE));
 }
 function menuBack(){
- if(!adventurePanel.hidden)setAdventure(false);
+ if(!guideDialog.hidden)closeGuide();
+ else if(!adventurePanel.hidden)setAdventure(false);
  else if(!settingsPanel.hidden)setSettings(false);
  else if(!masteryPanel.hidden)setMastery(false);
  else if(!mapPanel.hidden)setMap(false);
@@ -203,7 +247,7 @@ addEventListener('keydown', e => {
   if(e.ctrlKey||e.altKey||e.metaKey){bindingStatus.textContent='Use a single key without Ctrl, Alt or Meta.';return;}
   finishBinding(e.code);return;
  }
- if(e.code==='Escape'&&myId&&(!adventurePanel.hidden||!settingsPanel.hidden||!masteryPanel.hidden||!mapPanel.hidden||!adminPanel.hidden||editing)){if(!e.repeat)menuBack();e.preventDefault();return;}
+ if(e.code==='Escape'&&myId&&(!guideDialog.hidden||!adventurePanel.hidden||!settingsPanel.hidden||!masteryPanel.hidden||!mapPanel.hidden||!adminPanel.hidden||editing)){if(!e.repeat)menuBack();e.preventDefault();return;}
  const target=e.target;
  if(target instanceof HTMLElement&&(target.matches('input, textarea, select')||target.isContentEditable)){
   keys.clear();primaryHeld=false;return;
@@ -213,7 +257,7 @@ addEventListener('keydown', e => {
  // Escape stays an unconditional back/close key even when the menu is rebound.
  if(e.code==='Escape'||action==='menu'){if(!e.repeat)menuBack();e.preventDefault();return;}
  if(action==='perf'){if(!e.repeat)setPerf(!showPerf);e.preventDefault();return;}
- if(!settingsPanel.hidden)return;
+ if(!guideDialog.hidden||!settingsPanel.hidden)return;
  if(action==='adventure'&&!e.repeat){setAdventure(adventurePanel.hidden);e.preventDefault();return;}
  if(!adventurePanel.hidden)return;
  if(action==='mastery'&&!e.repeat&&mapPanel.hidden&&adminPanel.hidden&&!editing){setMastery(masteryPanel.hidden);e.preventDefault();return;}
@@ -236,13 +280,14 @@ document.addEventListener('focusin',e=>{if(e.target.matches?.('input, textarea, 
 document.addEventListener('visibilitychange',()=>{if(document.hidden){keys.clear();primaryHeld=false;}});
 canvas.addEventListener('pointerdown',e=>{
  mouse.x=e.clientX;mouse.y=e.clientY;
- if(!myId||!adventurePanel.hidden||!settingsPanel.hidden||!masteryPanel.hidden||!mapPanel.hidden||!adminPanel.hidden)return;
+ if(!myId||!guideDialog.hidden||!adventurePanel.hidden||!settingsPanel.hidden||!masteryPanel.hidden||!mapPanel.hidden||!adminPanel.hidden)return;
  if(editing){
   if(e.button!==0)return;
   if(npcMode){primaryHeld=false;const a=selectedNpc(),id=npcMode==='add'?null:a?.id;if(id!==undefined)sendNpc(id,Math.floor((camera.x+mouse.x/zoom)/TILE),Math.floor((camera.y+mouse.y/zoom)/TILE));setNpcMode(null);return;}
   if(placingSpawn){primaryHeld=false;sendAnchor(Math.floor((camera.x+mouse.x/zoom)/TILE),Math.floor((camera.y+mouse.y/zoom)/TILE));placingSpawn=false;spawnPlace.classList.remove('active');return;}
   primaryHeld=true;paintTile();return;
  }
+ if(e.button===0&&guide&&Math.abs(camera.x+mouse.x/zoom-guide.x)<=19&&Math.abs(camera.y+mouse.y/zoom-guide.y)<=19){e.preventDefault();speakGuide();return;}
  const action=actionFor(bindings,'Mouse'+e.button,false);
  if(action?.startsWith('slot')){e.preventDefault();const slot=Number(action.slice(4));if(slot===0)primaryHeld=true;castAbility(slot);}
 });
@@ -251,11 +296,11 @@ addEventListener('pointercancel',()=>{primaryHeld=false;});
 canvas.addEventListener('pointermove',e=>{mouse.x=e.clientX;mouse.y=e.clientY;if(editing&&primaryHeld)paintTile();});
 updateBindingLabels();
 function paintTile(){if(!editing||!myId||!world||!adminPanel.hidden)return;const x=Math.floor((camera.x+mouse.x/zoom)/TILE),y=Math.floor((camera.y+mouse.y/zoom)/TILE);if(x<0||y<0||x>=world.size||y>=world.size)return;const key=x+','+y+','+selectedTile;const now=performance.now();if(key===lastPaintKey||now-lastPaint<75)return;lastPaint=now;lastPaintKey=key;socket.emit('editTile',{x,y,tile:selectedTile});}
-socket.on('tileChanged',({x,y,tile})=>{if(!world||!Number.isInteger(x)||!Number.isInteger(y)||x<0||y<0||x>=world.size||y>=world.size||!Number.isInteger(tile)||tile<0||tile>4)return;world.tiles[y][x]=tile;mt.fillStyle=colors[tile];mt.fillRect(x,y,1,1);terrainChunks.delete(Math.floor(x/CHUNK_TILES)+','+Math.floor(y/CHUNK_TILES));if(editing)lastPaintKey='';});function castAbility(slot){const a=abilitySlots[slot];if(!a||editing||!adventurePanel.hidden||!settingsPanel.hidden||!masteryPanel.hidden||!adminPanel.hidden||!mapPanel.hidden||!myId||!world||performance.now()-(castTimes[slot]??-Infinity)<a.cooldownMs||performance.now()-(attemptTimes[slot]??-Infinity)<100)return;const me=players.find(p=>p.id===myId);if(!me||me.slamWindup)return;const angle=Math.atan2(camera.y+mouse.y/zoom-me.y,camera.x+mouse.x/zoom-me.x);socket.emit('castAbility',{slot,angle});attemptTimes[slot]=performance.now();}
+socket.on('tileChanged',({x,y,tile})=>{if(!world||!Number.isInteger(x)||!Number.isInteger(y)||x<0||y<0||x>=world.size||y>=world.size||!Number.isInteger(tile)||tile<0||tile>4)return;world.tiles[y][x]=tile;mt.fillStyle=colors[tile];mt.fillRect(x,y,1,1);terrainChunks.delete(Math.floor(x/CHUNK_TILES)+','+Math.floor(y/CHUNK_TILES));if(editing)lastPaintKey='';});function castAbility(slot){const a=abilitySlots[slot];if(!a||editing||!guideDialog.hidden||!adventurePanel.hidden||!settingsPanel.hidden||!masteryPanel.hidden||!adminPanel.hidden||!mapPanel.hidden||!myId||!world||performance.now()-(castTimes[slot]??-Infinity)<a.cooldownMs||performance.now()-(attemptTimes[slot]??-Infinity)<100)return;const me=players.find(p=>p.id===myId);if(!me||me.slamWindup)return;const angle=Math.atan2(camera.y+mouse.y/zoom-me.y,camera.x+mouse.x/zoom-me.x);socket.emit('castAbility',{slot,angle});attemptTimes[slot]=performance.now();}
 socket.on('abilityCast',d=>{if(abilitySlots[d.slot]?.id===d.id){abilitySlots[d.slot].cooldownMs=d.cooldownMs;castTimes[d.slot]=performance.now();}});
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
 canvas.addEventListener('wheel',e=>{e.preventDefault();const old=zoom;zoom=Math.max(.6,Math.min(2.3,zoom*(e.deltaY<0?1.1:1/1.1)));const wx=camera.x+e.clientX/old,wy=camera.y+e.clientY/old;camera.x=wx-e.clientX/zoom;camera.y=wy-e.clientY/zoom;},{passive:false});
-function update(){if(!adventurePanel.hidden||!mapPanel.hidden||!masteryPanel.hidden||!settingsPanel.hidden||!adminPanel.hidden){if(myId)socket.emit("input",{x:0,y:0,angle:players.find(p=>p.id===myId)?.angle||0});return;}if(primaryHeld){if(editing)paintTile();else castAbility(0);}if(!world||!myId)return;const me=players.find(p=>p.id===myId);if(!me)return;const {x,y}=movementVector(bindings,keys);const angle=Math.atan2(camera.y+mouse.y/zoom-me.y,camera.x+mouse.x/zoom-me.x);socket.emit('input',{x,y,angle});const sw=W/zoom,sh=H/zoom;const sx=me.x-camera.x,sy=me.y-camera.y;const left=sw*.25,right=sw*.75,top=sh*.25,bottom=sh*.75;if(sx<left)camera.x=me.x-left;if(sx>right)camera.x=me.x-right;if(sy<top)camera.y=me.y-top;if(sy>bottom)camera.y=me.y-bottom;camera.x=Math.max(0,Math.min(world.size*TILE-sw,camera.x));camera.y=Math.max(0,Math.min(world.size*TILE-sh,camera.y));}
+function update(){if(!guideDialog.hidden||!adventurePanel.hidden||!mapPanel.hidden||!masteryPanel.hidden||!settingsPanel.hidden||!adminPanel.hidden){if(myId)socket.emit("input",{x:0,y:0,angle:players.find(p=>p.id===myId)?.angle||0});return;}if(primaryHeld){if(editing)paintTile();else castAbility(0);}if(!world||!myId)return;const me=players.find(p=>p.id===myId);if(!me)return;const {x,y}=movementVector(bindings,keys);const angle=Math.atan2(camera.y+mouse.y/zoom-me.y,camera.x+mouse.x/zoom-me.x);socket.emit('input',{x,y,angle});const sw=W/zoom,sh=H/zoom;const sx=me.x-camera.x,sy=me.y-camera.y;const left=sw*.25,right=sw*.75,top=sh*.25,bottom=sh*.75;if(sx<left)camera.x=me.x-left;if(sx>right)camera.x=me.x-right;if(sy<top)camera.y=me.y-top;if(sy>bottom)camera.y=me.y-bottom;camera.x=Math.max(0,Math.min(world.size*TILE-sw,camera.x));camera.y=Math.max(0,Math.min(world.size*TILE-sh,camera.y));}
 // Static terrain is cached in small chunks; actors and combat remain dynamic.
 const CHUNK_TILES=16,CHUNK_PX=CHUNK_TILES*TILE,MAX_CACHED_CHUNKS=48;
 const terrainChunks=new Map();let renderedChunks=0,drawMs=0,measuredFps=0,frameSamples=0,lastFpsSample=performance.now(),showPerf=false;try{showPerf=localStorage.getItem('prisma.perf')==='1';}catch{}
@@ -287,6 +332,7 @@ function drawTerrain(){
  }
 }
 function draw(){ctx.clearRect(0,0,W,H);if(!world){ctx.fillStyle='white';ctx.fillText('Loading world…',W/2-50,H/2);return;}ctx.save();ctx.scale(zoom,zoom);ctx.translate(-camera.x,-camera.y);drawTerrain();if(spawnZone){ctx.save();ctx.strokeStyle='#9fe5b4';ctx.lineWidth=2/zoom;ctx.setLineDash([10/zoom,6/zoom]);ctx.beginPath();ctx.arc(spawnZone.x,spawnZone.y,spawnZone.radius,0,Math.PI*2);ctx.stroke();ctx.restore();}if(editing&&canEdit()&&playerAnchor){const x=(playerAnchor.x+.5)*TILE,y=(playerAnchor.y+.5)*TILE;ctx.save();ctx.fillStyle='#a65bdb';ctx.fillRect(x-14,y-14,28,28);ctx.strokeStyle='#fff';ctx.strokeRect(x-14,y-14,28,28);ctx.font='bold 12px system-ui';ctx.textAlign='center';ctx.fillStyle='#fff';ctx.fillText('PLAYER SPAWN',x,y-22);if(playerAnchor.radius){ctx.strokeStyle='#c88dff';ctx.beginPath();ctx.arc(x,y,playerAnchor.radius*TILE,0,Math.PI*2);ctx.stroke();}ctx.restore();}if(editing&&canEdit()){for(const a of npcAnchors){const x=(a.x+.5)*TILE,y=(a.y+.5)*TILE;ctx.save();ctx.strokeStyle=a.id===npcSelect.value?'#ffe4a3':'#f5b66c';ctx.lineWidth=2/zoom;ctx.setLineDash([7/zoom,5/zoom]);ctx.beginPath();ctx.arc(x,y,a.radius*TILE,0,Math.PI*2);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle='#e69b4b';ctx.fillRect(x-13,y-13,26,26);ctx.strokeRect(x-13,y-13,26,26);ctx.fillStyle='#fff';ctx.font='bold 12px system-ui';ctx.textAlign='center';ctx.fillText((npcNames[a.species]||a.species).toUpperCase()+' · '+a.population,x,y-20);ctx.restore();}}
+drawGuide();
 for(const n of wildlife){const margin=n.species==='goblin'&&n.state==='windup'?384:n.species==='golem'?132:45;if(n.x<camera.x-margin||n.y<camera.y-margin||n.x>camera.x+W/zoom+margin||n.y>camera.y+H/zoom+margin)continue;if(n.species==='golem'){ctx.save();ctx.strokeStyle=n.state==='windup'?'#ff876c':'#e2b68580';ctx.lineWidth=n.state==='windup'?2.5:1;ctx.setLineDash(n.state==='windup'?[]:[7,7]);ctx.beginPath();ctx.arc(n.x,n.y,128,0,Math.PI*2);if(n.state==='windup'){ctx.fillStyle='#f85b4140';ctx.fill();}ctx.stroke();if(n.state==='windup'){ctx.setLineDash([]);ctx.strokeStyle='#ffc29e';ctx.beginPath();ctx.arc(n.x,n.y,128,-Math.PI/2,-Math.PI/2+Math.PI*2*(1-Math.min(1,n.windupRemainingMs/1200)));ctx.stroke();}ctx.restore();}ctx.save();ctx.translate(n.x,n.y);ctx.rotate(n.angle);if(n.species==='wolf'){ctx.fillStyle='#919ca3';ctx.beginPath();ctx.ellipse(-4,0,15,8,0,0,Math.PI*2);ctx.fill();ctx.fillStyle='#6e7881';ctx.beginPath();ctx.moveTo(-16,-3);ctx.lineTo(-28,-8);ctx.lineTo(-21,3);ctx.closePath();ctx.fill();ctx.fillStyle='#b7c1c7';ctx.beginPath();ctx.moveTo(5,-7);ctx.lineTo(7,-13);ctx.lineTo(12,-7);ctx.lineTo(17,-11);ctx.lineTo(18,-5);ctx.lineTo(25,0);ctx.lineTo(17,6);ctx.lineTo(5,7);ctx.closePath();ctx.fill();ctx.fillStyle='#222';ctx.beginPath();ctx.arc(17,-3,1.5,0,Math.PI*2);ctx.arc(17,3,1.5,0,Math.PI*2);ctx.arc(24,0,2,0,Math.PI*2);ctx.fill();}else if(n.species==='golem'){ctx.fillStyle='#6e746b';ctx.fillRect(-12,-15,25,30);ctx.fillStyle='#9b9e90';ctx.fillRect(-9,-10,23,20);ctx.fillStyle='#777d76';ctx.fillRect(-8,-21,16,8);ctx.fillRect(-8,13,16,8);ctx.fillStyle='#bcbcaf';ctx.fillRect(8,-8,11,16);ctx.fillStyle='#ffad58';ctx.fillRect(15,-5,3,3);ctx.fillRect(15,2,3,3);}else if(n.species==='goblin'){ctx.fillStyle='#537e43';ctx.fillRect(-10,-10,20,20);ctx.fillStyle='#a0c86b';ctx.beginPath();ctx.arc(5,0,9,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.moveTo(2,-7);ctx.lineTo(-5,-15);ctx.lineTo(10,-8);ctx.moveTo(2,7);ctx.lineTo(-5,15);ctx.lineTo(10,8);ctx.fill();ctx.strokeStyle='#653e29';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(12,-11);ctx.quadraticCurveTo(24,0,12,11);ctx.stroke();}else{ctx.fillStyle='#e7dfcd';ctx.beginPath();ctx.ellipse(-3,0,10,7,0,0,Math.PI*2);ctx.fill();ctx.fillStyle='#f7eee1';ctx.beginPath();ctx.arc(6,0,6,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.ellipse(1,-4,8,2.5,-.25,0,Math.PI*2);ctx.ellipse(1,4,8,2.5,.25,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.arc(-13,0,3.5,0,Math.PI*2);ctx.fill();ctx.fillStyle='#39332e';ctx.beginPath();ctx.arc(9,-2,1.2,0,Math.PI*2);ctx.arc(9,2,1.2,0,Math.PI*2);ctx.fill();}ctx.restore();if(n.species==='wolf'&&n.state==='windup'){ctx.save();ctx.fillStyle='#ff72534d';ctx.strokeStyle='#ffad82';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(n.x,n.y);ctx.arc(n.x,n.y,48,n.attackAngle-Math.PI/3,n.attackAngle+Math.PI/3);ctx.closePath();ctx.fill();ctx.stroke();ctx.restore();}if(n.species==='goblin'&&n.state==='windup'){ctx.save();ctx.translate(n.x,n.y);ctx.rotate(n.attackAngle);ctx.fillStyle='#ffb05b28';ctx.fillRect(0,-8,384,16);ctx.strokeStyle='#ffc06a';ctx.lineWidth=1.5;ctx.setLineDash([9,5]);ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(384,0);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle='#ffb05b';ctx.beginPath();ctx.arc(0,0,13,0,Math.PI*2);ctx.stroke();ctx.restore();}ctx.fillStyle='#222';ctx.fillRect(n.x-15,n.y-23,30,4);ctx.fillStyle='#6fe37e';ctx.fillRect(n.x-15,n.y-23,30*n.hp/n.maxHp,4);ctx.fillStyle='#fff';ctx.font='10px system-ui';ctx.textAlign='center';ctx.fillText((npcNames[n.species]||n.species)+' '+n.hp+'/'+n.maxHp,n.x,n.y-27);}
 for(const d of dummies){ctx.fillStyle=d.hp>0?'#e55c55':'#555';ctx.fillRect(d.x-14,d.y-14,28,28);ctx.fillStyle='#222';ctx.fillRect(d.x-18,d.y-25,36,5);ctx.fillStyle='#6fe37e';ctx.fillRect(d.x-18,d.y-25,36*d.hp/100,5);ctx.font='10px system-ui';ctx.textAlign='center';ctx.fillStyle='#fff';ctx.fillText(d.hp>0?`${d.hp}/100`:'RESPAWNING',d.x,d.y-30);}
 for(const a of projectiles){ctx.save();ctx.translate(a.x,a.y);ctx.rotate(Math.atan2(a.vy,a.vx));ctx.shadowColor=a.kind==='reflected'?'#ec83ff':a.kind==='npc'?'#ff9a45':'#6ae7ff';ctx.shadowBlur=16;ctx.fillStyle=a.kind==='reflected'?'#e49afc':a.kind==='npc'?'#ffad56':'#64dfff';ctx.beginPath();ctx.ellipse(0,0,13,5,0,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0;ctx.fillStyle=a.kind==='reflected'?'#ffe7ff':a.kind==='npc'?'#fff0c4':'#e7ffff';ctx.beginPath();ctx.ellipse(3,0,6,2.5,0,0,Math.PI*2);ctx.fill();ctx.restore();}

@@ -23,7 +23,7 @@ export function fixture(t){
   express:Object.assign(()=>app,{static(){},json(){}}),http:{createServer(){return {listen(){}};}},Server:class{constructor(){return io;}},
   process:{env:{PRISMA_DATA_DIR:dir},on(){}},Date:Clock,setInterval(fn){intervals.push(fn);return {unref(){}};},setTimeout(){},clearTimeout(){}});
  vm.runInContext(source.replace(/^import .*;$/gm,'').replace('import.meta.url',JSON.stringify(new URL('../server.js',import.meta.url).href))+
-  '\n globalThis.sim={players,wildlife,projectiles,world,NPC_SPECIES,advanceHostile,resolveNpcAttack,damageTarget,executeAbility,initAbilityMastery,initLoadout,validNpcAnchor,removeHabitat,anchors,addHabitat,liveCombatTarget,combatEvents,hitNpcWithProjectile,characters,ABILITIES,assignSlot,unlockAbility,tryCastAbility,canSwapLoadout,claimQuestReward,setTrackedQuest,publicCharacter};',context);
+  '\n globalThis.sim={players,wildlife,projectiles,world,NPC_SPECIES,advanceHostile,resolveNpcAttack,damageTarget,executeAbility,initAbilityMastery,initLoadout,validNpcAnchor,removeHabitat,anchors,addHabitat,liveCombatTarget,combatEvents,hitNpcWithProjectile,characters,ABILITIES,assignSlot,unlockAbility,tryCastAbility,canSwapLoadout,claimQuestReward,setTrackedQuest,publicCharacter,chooseGuide,canSpeakGuide,grantGuideBook,updateGuide,npcList};',context);
  const sim=context.sim;
  function player(id,x,y){
   const character={gold:0,mastery:0,damageLevel:0,healthLevel:0,speedLevel:0};sim.initAbilityMastery(character);sim.initLoadout(character);adventure.initAdventure(character);
