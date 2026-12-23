@@ -1,6 +1,6 @@
 # Prisma — Development Backlog
 
-Last updated: December 22, 2026
+Last updated: December 23, 2026
 
 ## Purpose
 A shared record of deferred features. Deferred does not mean cancelled. Revisit items when gameplay or technical needs justify them, rather than automatically following stage numbers.
@@ -27,7 +27,7 @@ More territory is needed for resource distribution, wildlife, PvP, exploration, 
 Proposed improvements: larger brushes (3 × 3 and 5 × 5), undo, detached editor camera. Revisit when building larger areas becomes cumbersome. Exact controls and camera behavior remain undecided.
 
 ## NPC loot and economy
-**Status: Proposed Stage 14 of Adventure Alpha; implementation deferred until that milestone is approved.** NPC defeats award General Mastery rather than gold. Occasional item drops may be collected and sold for gold; gold is reserved for economic activities. Inventory, drop rates, sale prices and merchant details remain open.
+**Status: Stage 14 selected as the next major development priority after the planned first public alpha; detailed implementation remains subject to approval.** NPC defeats award General Mastery rather than gold. Occasional item drops may be collected and sold for gold; gold is reserved for economic activities. Inventory, drop rates, sale prices and merchant details remain open.
 
 ## Wildlife refinements
 Stage 7 uses movable circular spawn anchors rather than rectangular habitats. The core anchor system is implemented and passed developer-reported local acceptance; refinements below remain optional. Optional refinements include distance-weighted threat centers, fatigue, return-to-habitat behavior, additional species and more elaborate spawn rules. See GAME_DESIGN.md for approved direction and unresolved decisions.
@@ -51,6 +51,11 @@ Developer deferred exploration to a dedicated session combining new Creative ter
 
 ## Stage 10C — Timed obstacle trial (active)
 Approved: overworld entrance NPC, private solo course designed in Creative mode, timed traversal/combat with isolated encounters and sequential waves, persistent leaderboard/personal bests. No trial mastery or other progression rewards, immediate failure on death, locked equipped runes. Stage 10C.1 introduced an editor-only temporary preview alongside existing overworld; developer approved advancement December 23, 2026. 10C.2 implements independent revisioned templates, terrain painting, start/finish, individual encounters and wave arena authoring. First-wave private saved-layout previews are unranked. Timer, triggered sequential combat and dash-specific gaps, entrance NPC, and leaderboard persistence remain outstanding. See ROADMAP.md for subdivision.
+
+## Post-Stage 10 economy-first direction
+**Developer decision, December 23, 2026:** After Stage 10C, prepare the first official public alpha on Render for friends/playtesting, subject to separate release-readiness checks and explicit deployment approval. Prioritize Stage 14 inventory/loot/basic commerce, then proposed healing (16), passive crafting (17), merchant docks (18), player commerce (19), and menu-only mobile browser access (20). See ROADMAP.md for proposed scope, dependencies and outstanding design decisions. Stage 15 balancing continues throughout. Stage identifiers are retained for continuity; do not assume numerical execution order.
+
+Adventure development is narrowed to new NPCs with distinct combat mechanics and rune drops/unlocks, alongside small developer-authored biomes in the editor. Formal exploration/Discovery Journal, procedural expansion and dedicated world boss/cooperative rewards remain optional deferred ideas, not prerequisites. Housing/workshops, equipment, land claims, farming, guilds and territorial PvP also remain optional future features. Potions should be the first craftable product; all specific recipes, timing, stacking, skill progression, trade/contract rules and mobile access details require later design and approval. Maintain the established Mastery/gold distinction and preserve persistent data. No current Stage 10C scope changes or deployment authorization.
 
 ## Maintenance rule
 When a feature is postponed, add its status, intended behavior, unresolved decisions and reason to revisit. When resuming, review current source code and roadmap before implementation. Keep this file current and reconcile it with the repository ROADMAP.md when practical.

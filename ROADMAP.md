@@ -69,7 +69,7 @@
 - [x] 8E: Reported local keyboard/mouse, window resizing, UI overlap, FPS and multiplayer regression checks passed. Broader accessibility/device coverage and formal production benchmarks remain open. Shop/inventory and sprite/voxel artwork deferred.
 
 ## 0.3.0 — Adventure Alpha (active development plan)
-**Status:** Development phase authorized December 18, 2026; not a release or deployment authorization. Builds on the locally accepted 0.2.0 Foundations checkpoint `c98a8f6`. Stages 9–15 are proposed milestones; detailed designs and content quantities require developer approval before implementation.
+**Status:** Development phase authorized December 18, 2026; not a release or deployment authorization. Builds on the locally accepted 0.2.0 Foundations checkpoint `c98a8f6`. Stages 9–15 were proposed milestones; the post-Stage 10 economy-first direction below supersedes the original execution order. Detailed designs and content quantities require developer approval before implementation.
 
 - [ ] Stage 9 — Expanded NPC combat and behavior.
 - [ ] Stage 10 — Persistent quest book.
@@ -80,7 +80,7 @@
 - [ ] Stage 15 — Balancing and multiplayer adventure playtest.
 
 ### Provisional content targets
-Five NPC species including a boss; seven total abilities; six to eight discoverable landmarks; fifteen to twenty introductory quests; three to five undocumented secrets; five to ten item drops; one merchant; two to four hours of guided introductory gameplay. Targets are not approved commitments or release gates. Existing bunny counts toward the proposed species total; treatment of training dummies and exact roster remain open.
+Five NPC species including a boss; seven total abilities; six to eight discoverable landmarks; fifteen to twenty introductory quests; three to five undocumented secrets; five to ten item drops; one merchant; two to four hours of guided introductory gameplay. Targets are not approved commitments or release gates; the original adventure content targets are superseded by the narrowed content direction below. Existing bunny counts toward the proposed species total; treatment of training dummies and exact roster remain open.
 
 ### Stage 9 — Expanded NPC combat
 Developer approved placeholder enemy identities and distinct attacks for each combat species.
@@ -107,8 +107,29 @@ Stage 11 is deferred for a separate session combining additional terrain blocks,
 - [ ] 10C.3: Overworld trial NPC, private timed attempts, authoritative course objectives, dash shortcuts, sequential waves, death/abandon handling and return.
 - [ ] 10C.4: Persistent personal best and ranked completion times, course revision separation, leaderboard UI and end-to-end tests.
 
+## Post-Stage 10 direction — Economy-first public playtesting
+
+**Decision (developer, December 23, 2026):** Finish Stage 10C before preparing the first official public alpha on Render, initially for friends and playtesting. Deployment is a future intent, not an authorization to merge, deploy, or alter persistent data now. Complete release readiness, backup/restore, security, multiplayer and local acceptance checks first; confirm the release commit and version separately.
+
+After the release, prioritize the item/production economy over expanding scripted adventure content. Retain existing stage identifiers so historical references remain valid; execution order is not numerical. The next major development priority is Stage 14, followed by healing, crafting and commerce. Stage 15 balancing/playtesting becomes an ongoing activity, including a formal pass when appropriate.
+
+### Continued adventure content (alongside economic development)
+- Introduce additional NPC species with distinct combat mechanics and new earnable rune drops/unlocks. Exact species, rune acquisition/drop rules and balance require approval.
+- Developer may hand-build small biomes using the Creative Editor. Add terrain or tools only as needed.
+- Larger procedural maps, formal landmark/discovery journal expansion (Stage 11), broader scripted adventure and a dedicated world boss/cooperative reward milestone (Stage 13) are optional/deferred, not economy prerequisites. Stage 12 rune discovery is narrowed to ongoing enemy/rune content rather than a separate mandatory adventure milestone. Existing Adventure Book, achievements, trial and progression mechanics remain intact.
+
+### Proposed economy development sequence (scope/numbering provisional)
+- **Stage 14 — Inventory, NPC loot and basic commerce:** Reusable item IDs, stackable persistent inventory, server-verified NPC drops and collection, first merchant and validated gold/item transactions. Defeating NPCs continues to reward General Mastery; effective ability use earns individual Ability Mastery; gold is for economic activities. No trial progression or loot farming.
+- **Stage 16 — Healing and consumables:** Gradual recovery near spawn or a registered home when supported; portable, highly stackable health potions for adventuring; server-validated consumption and healing. Resolve login/respawn recovery bypasses, PvP cooldowns and the separate trial potion policy before implementation.
+- **Stage 17 — Crafting and production:** Health potions are the first craftable item; possible processed wolf bones plus another NPC ingredient (recipe and numbers open). Reusable recipe/material-processing framework, server-timed crafting queues with ingredients committed upfront, passive production while idle/offline and collection of finished items; crafting mastery/specialization to be designed.
+- **Stage 18 — Merchant docks:** Physical docks and scheduled vessels representing foreign regions not yet playable. Shared arrival/departure events, imports/exports, changing demand, limited stock and buying budgets; gold creation/removal must be balanced.
+- **Stage 19 — Player commerce:** Player-funded resource contracts with upfront escrow and automatic settlement, making beginner gathering valuable to experienced players; later crafting commissions, standing orders and player-owned stores. Exact contract rules, storage, delivery/logistics and fees remain open.
+- **Stage 20 — Mobile companion:** Same persistent account, character and economy in mobile browser via menu-only access (no rendered world, movement, combat or gathering). Manage inventory, crafting, trade, contracts, stores and other appropriate menus; also available on PC. Design new menus and shared server services with mobile in mind from Stage 14, avoiding duplicate state or concurrent-session exploits. No mobile-exclusive advantages.
+
+Future housing/workshops, land claims, equipment, farming, guilds, PvP territory and region expansion remain optional and can be revisited as gameplay demands. All numerical tuning, detailed mechanics, substage definitions and implementation authorization remain open. No changes to current Stage 10C scope.
+
 ## Deferred
-World expansion (Stage 5), crafting, farming, housing, guild implementation, land claims, siege/raiding, advanced player economy, equipment systems, additional content beyond Adventure Alpha scope, regional server deployments and graphical overhaul. Basic inventory/loot/merchant economy and discoverable abilities are proposed Stages 12–14, no longer indefinite backlog items.
+World expansion (Stage 5), farming, housing, guild implementation, land claims, siege/raiding, equipment systems, additional content beyond approved scope, regional server deployments and graphical overhaul. Inventory/loot/basic commerce is the next priority after the public alpha; healing, crafting, merchant docks, contracts and mobile menus are proposed follow-up milestones. See the economy-first direction above.
 
 ## Development workflow
 - GitHub is authoritative for committed code and finalized documentation; use `feature/accounts` for the current development checkpoint until a new branch is explicitly selected.
