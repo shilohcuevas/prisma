@@ -1,5 +1,5 @@
 import express from 'express';
-import {initAdventure,receiveAdventure,recordAdventure,claimAdventure,trackAdventure,publicAdventure} from './lib/adventure.js';
+import {initAdventure,receiveAdventure,recordAdventure,claimAdventure,claimChapterBonus,trackAdventure,publicAdventure} from './lib/adventure.js';
 import {randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual, createHash} from 'node:crypto';
 import {promisify} from 'node:util';
 const scrypt=promisify(scryptCallback);
@@ -329,6 +329,9 @@ function claimQuestReward(p,id){
  if(result)sendProgress(p);
  return result;
 }
+function claimChapterReward(p,id){
+ if(!p)return null;const result=claimChapterBonus(p.character,id);if(result)sendProgress(p);return result;
+}
 function setTrackedQuest(p,id){
  if(!p||!trackAdventure(p.character,id))return false;
  sendProgress(p);return true;
@@ -414,12 +417,21 @@ function tryCastAbility(p,v,now=Date.now()){
  return {slot:v.slot,id,cooldownMs};
 }
 function canSwapLoadout(p){return !!p&&insideSwap(p)&&!p.dash&&!p.slamCast;}
+function changeRuneLoadout(p,slot,id){
+ if(!canSwapLoadout(p))return false;
+ const next=assignSlot(p.character,slot,id);if(!next)return false;
+ if(next.every((value,i)=>value===p.character.loadout[i]))return true;
+ p.character.loadout=next;recordAdventure(p.character,'loadout_change','runes',1);sendProgress(p);return true;
+}
 function finishDash(p,d){
  p.dash=null;
  const t=liveCombatTarget(p);if(!t||t.id!==d.targetId)return;
  const moved=Math.hypot(p.x-d.startX,p.y-d.startY),endDistance=Math.hypot(p.x-t.x,p.y-t.y);
  const near=(d.startVisible&&d.startDistance<=192)||(endDistance<=192&&clearPath(p.x,p.y,t.x,t.y));
- if(moved>=64&&near&&Math.abs(endDistance-d.startDistance)>=32&&awardAbilityXp(p,'dash',10))sendProgress(p);
+ if(moved>=64&&near&&Math.abs(endDistance-d.startDistance)>=32&&awardAbilityXp(p,'dash',10)){
+  if(wildlife.has(t.id)||dummies.some(n=>n.id===t.id))recordAdventure(p.character,'effective_dash','dash',1);
+  sendProgress(p);
+ }
 }
 function advanceDash(p,dt){const d=p.dash;if(!d)return false;const distance=Math.min(d.remaining,d.speed*dt),n=Math.max(1,Math.ceil(distance/4));for(let i=0;i<n;i++){const x=p.x+d.vx*distance/n,y=p.y+d.vy*distance/n;if(!validPosition(x,y)){finishDash(p,d);return true;}p.x=x;p.y=y;}d.remaining-=distance;if(d.remaining<=0.001)finishDash(p,d);return true;}
 
@@ -489,13 +501,16 @@ io.on('connection',socket=>{
   if(!result){socket.emit('notice','Quest reward is not available.');return;}
   socket.emit('notice',result.title+' completed! +'+result.reward+' General Mastery');
  });
+ socket.on('claimChapterBonus',v=>{
+  const result=claimChapterReward(p,v?.id);if(!result){if(p)socket.emit('notice','Chapter reward is not available.');return;}
+  socket.emit('notice',result.title+' bonus claimed! +'+result.reward+' General Mastery');
+ });
  socket.on('trackQuest',v=>{
   if(v)setTrackedQuest(p,v.id);
  });
  socket.on('equipAbility',v=>{
   if(!v||!canSwapLoadout(p)){socket.emit('notice','Rune swaps require the spawn ring and no active cast or dash.');return;}
-  const next=assignSlot(p.character,v.slot,v.id);if(!next){socket.emit('notice','Invalid ability assignment.');return;}
-  p.character.loadout=next;sendProgress(p);
+  const result=changeRuneLoadout(p,v.slot,v.id);if(!result){socket.emit('notice','Invalid ability assignment.');return;}
  });
  socket.on('getPlayerAnchor',()=>{if(canManageAnchors(p)){socket.emit('playerAnchor',anchors.player);sendNpcAnchors(socket);}});
  socket.on('setNpcAnchor',v=>{

@@ -28,11 +28,11 @@ test('server claims only available completed quests once, with no gold changes',
  recordAdventure(c,'kill','bunny',3);assert.deepEqual(claimAdventure(c,'first_hunt'),{title:'First Hunt',reward:15});assert.equal(c.mastery,15);assert.equal(c.gold,12);
  assert.equal(claimAdventure(c,'first_hunt'),null);assert.equal(recordAdventure(c,'kill','bunny',3),false);assert.equal(c.mastery,15);
 });
-test('next chapter unlocks only after every previous reward is claimed; finite completion',()=>{
+test('next chapter unlocks only after every previous quest reward is claimed',()=>{
  const c=fresh(1);recordAdventure(c,'kill','bunny',3);recordAdventure(c,'damage','magic_bolt',3000);recordAdventure(c,'damage','cleave',3000);
  assert.equal(quest(c,'into_the_wild').status,'locked');claimAdventure(c,'first_hunt');claimAdventure(c,'harnessing_magic');assert.equal(quest(c,'into_the_wild').status,'locked');claimAdventure(c,'close_quarters');
  assert.equal(quest(c,'into_the_wild').status,'active');assert.equal(quest(c,'stronger_self').status,'ready');
- recordAdventure(c,'kill','wolf',1);claimAdventure(c,'into_the_wild');claimAdventure(c,'stronger_self');assert.equal(publicAdventure(c).complete,true);assert.equal(c.mastery,85);
+ recordAdventure(c,'kill','wolf',1);claimAdventure(c,'into_the_wild');claimAdventure(c,'stronger_self');assert.equal(publicAdventure(c).complete,false);assert.equal(quest(c,'tactical_movement').status,'active');assert.equal(c.mastery,85);
  assert.equal(recordAdventure(c,'kill','wolf',1),false);assert.equal(claimAdventure(c,'stronger_self'),null);
 });
 test('health milestone uses verified permanent character state, not client progress',()=>{
