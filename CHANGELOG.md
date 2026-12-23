@@ -101,5 +101,9 @@ Version labels below distinguish **released public builds** from experiments. Da
 ## 0.3.0 development — camera and configurable controls (unreleased)
 - Space snaps the camera to the player at current zoom, clamped to world bounds.
 - Escape menu Controls & hotkeys: movement (including alternate keys), rune slots (keyboard/mouse), camera, menus, health, diagnostics, editor and terrain shortcuts. Browser-local persistence, conflict rejection, reset defaults and dynamically updated labels. Escape remains a safe fallback.
-- Seven automated controls tests and all 30 previous simulation checks passed (node --test tests/*.test.js); isolated server and static routes verified. Live browser acceptance pending because Chromium executable unavailable.
+- Seven automated controls tests and all 30 previous simulation checks passed (node --test tests/*.test.js); isolated server and static routes verified. All 16 developer-reported local controls acceptance checks passed December 22, 2026 (174/174 cumulative local checks).
 - Client-only changes; no save migrations, production deployment or merge.
+
+## 0.3.0 development — Stage 9E integration checkpoint (unreleased)
+- Added three mixed-species integration tests for independent hostile attacks, multi-target Stone Slam rewards and save persistence, and independent habitat respawns. All 40 automated tests passed. No gameplay changes.
+- Separate local rune acceptance, live mixed-species balancing, production review remain outstanding. Stage 10 Adventure Book design discussion next; no deployment.
