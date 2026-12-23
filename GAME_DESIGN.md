@@ -12,12 +12,20 @@ Seafight-style competitive PvP progression first; later Minecraft-like gathering
 
 **Late game — Guilds and PvP.** Player-driven objectives and competition through guilds, alliances, rivalries, territorial control and collective economic and military power. Continued individual progression without unreasonable power disparities. Guild implementation remains deferred.
 
-## Adventure Alpha quest book (proposed)
+## Adventure Alpha quest book (structure approved)
 - Adventure Book: finite introductory objectives teaching game mechanics.
 - Achievements: long-term accomplishments.
 - Discovery Journal: records personal discoveries without revealing undiscovered secrets.
 
-Stage 10 next design discussion: proposed character-persistent finite objectives with server-verified progress, automatic availability, explicit once-only reward claims, a bindable book shortcut (proposed J unless already assigned), and a compact book UI. Begin with existing mechanics; additional achievements and discovery journal content follow later. Existing permanent progression may be credited where objectively verifiable; historical unrecorded kills cannot be inferred. Keep direct Stone Slam acquisition for now; potential future quest reward migration must preserve existing runes. Quest structure, specific content, rewards, achievement marking the midgame transition and implementation require developer approval. See ROADMAP.md for provisional Stage 9–15 targets. Keep General Mastery, Ability Mastery and gold distinct; preserve persistent worlds and characters; reuse existing infrastructure and prioritize gameplay over art. No deployment or world expansion approved.
+Stage 10A approved and implemented December 22, 2026: character-persistent finite objectives with server-verified progress, automatic availability, explicit once-only reward claims, a bindable book shortcut (proposed J unless already assigned), and a compact book UI. Begin with existing mechanics; additional achievements and discovery journal content follow later. Existing permanent progression may be credited where objectively verifiable; historical unrecorded kills cannot be inferred. Keep direct Stone Slam acquisition for now; potential future quest reward migration must preserve existing runes. The framework is approved; expanded content, final reward balancing and the achievement marking midgame transition remain subject to developer approval. See ROADMAP.md for provisional Stage 9–15 targets. Keep General Mastery, Ability Mastery and gold distinct; preserve persistent worlds and characters; reuse existing infrastructure and prioritize gameplay over art. No deployment or world expansion approved.
+
+### Stage 10A — initial Adventure Book implementation
+- Two sequential chapters; all quests in the current chapter are available in parallel, and claiming every reward unlocks the next chapter.
+- Provisional test content: The Awakening — First Hunt (3 Bunnies, 15 General Mastery), Harnessing Magic (30 actual NPC HP damaged with Magic Bolt, 15), Close Quarters (30 actual NPC HP damaged with Cleave, 15). Into the Wilderness — Into the Wild (1 Wolf, 25), A Stronger Self (one maximum-health upgrade, 15).
+- Only active chapter event objectives accrue progress. Training dummies count for damage, never species defeats; PvP does not count. Existing recorded health upgrades are credited once the objective becomes available; earlier unrecorded kills/damage are not inferred. Kill credit follows the existing final-hit reward rule.
+- The server owns progress and validates reward claims and single-quest tracking. Each reward is finite and manually claimed; reward and claimed flag persist together in the character record. Existing mastery, gold, abilities, world and habitats remain intact. Quest rewards are exclusively General Mastery for this slice; existing Ability Mastery and direct Stone Slam unlock remain unchanged.
+- Open via Adventure HUD button or configurable J (existing custom J binding retained, another free key selected). Track one active/ready quest or clear tracking. Progress and reward status persist after login/restart. Book blocks normal combat input while open, but does not pause the multiplayer world or grant immunity.
+- Completing these five prototype quests is not the final early-game milestone. Achievements, Discovery Journal, secrets and complete adventure story/content remain future work. Quantities/rewards are provisional; local UI, multiplayer and FPS acceptance pending.
 
 ## World
 One shared persistent world on one authoritative server initially. World generation occurs once; player and administrator changes should persist across sessions and restarts. The world should evolve through gameplay, not periodic wipes.
@@ -101,6 +109,7 @@ Space centers the current player in the viewport at the current zoom, respecting
  
 ## Design priorities
 Performance and secure persistence first; then tools that enable the team to create content; then progression and wildlife; then broader sandbox systems. Avoid adding mechanics merely because they are possible.
+
 
 
 

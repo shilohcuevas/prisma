@@ -15,7 +15,7 @@ export const CONTROL_GROUPS = [
  ]},
  {name:'Camera & menus',actions:[
   ['center','Center camera','Space'],['map','World map','KeyM'],
-  ['mastery','Character & mastery','KeyP'],['menu','Game menu / back','Escape'],
+  ['mastery','Character & mastery','KeyP'],['adventure','Adventure Book','KeyJ'],['menu','Game menu / back','Escape'],
   ['perf','Performance overlay','F3'],['editor','Creative Editor','KeyE']
  ]},
  {name:'Creative Editor',actions:[
@@ -45,6 +45,11 @@ export function loadBindings(storage){
   if(!saved||typeof saved!=='object'||Array.isArray(saved))return {...DEFAULT_BINDINGS};
   const next={...DEFAULT_BINDINGS};
   for(const id of Object.keys(next))if(Object.hasOwn(saved,id)&&supported(saved[id],id))next[id]=saved[id];
+  // Existing custom bindings take priority over the new book default.
+  if(!Object.hasOwn(saved,'adventure')&&bindingConflict(next,'adventure',next.adventure)){
+   const free=['KeyB','KeyN','KeyK','KeyL',...Array.from('ABCDEFGHIJKLMNOPQRSTUVWXYZ',c=>'Key'+c),...Array.from({length:10},(_,i)=>'Numpad'+i)].find(code=>!bindingConflict(next,'adventure',code));
+   if(free)next.adventure=free;
+  }
   // A malformed or old conflicting configuration must never disable controls.
   if(Object.entries(next).some(([id,code])=>bindingConflict(next,id,code)))return {...DEFAULT_BINDINGS};
   return next;
@@ -66,3 +71,4 @@ export function centerCameraPosition(player,width,height,zoom,worldSize){
  const sw=width/zoom,sh=height/zoom;
  return {x:Math.max(0,Math.min(worldSize-sw,player.x-sw/2)),y:Math.max(0,Math.min(worldSize-sh,player.y-sh/2))};
 }
+

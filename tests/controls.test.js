@@ -50,3 +50,10 @@ test('camera snaps to player, respecting zoom, viewport bounds and world edges',
 test('dynamic UI labels are readable for keys, arrows, mouse and modifiers',()=>{
  assert.equal(codeLabel('KeyQ'),'Q');assert.equal(codeLabel('Digit2'),'2');assert.equal(codeLabel('ShiftRight'),'R Shift');assert.equal(codeLabel('Mouse1'),'MMB');assert.equal(codeLabel('ArrowLeft'),'←');assert.equal(codeLabel('Space'),'Space');
 });
+
+test('Adventure Book defaults to J but existing custom J bindings are retained',()=>{
+ const b=loadBindings(storage());assert.equal(b.adventure,'KeyJ');assert.equal(actionFor(b,'KeyJ',false),'adventure');
+ const old={...DEFAULT_BINDINGS,center:'KeyJ'};delete old.adventure;
+ const migrated=loadBindings(storage(JSON.stringify(old)));assert.equal(migrated.center,'KeyJ');assert.notEqual(migrated.adventure,'KeyJ');assert.equal(actionFor(migrated,migrated.adventure,false),'adventure');assert.equal(bindingConflict(migrated,'adventure',migrated.adventure),null);
+ const custom={...DEFAULT_BINDINGS,adventure:'KeyB'};assert.equal(loadBindings(storage(JSON.stringify(custom))).adventure,'KeyB');
+});

@@ -1,4 +1,5 @@
 import express from 'express';
+import {initAdventure,recordAdventure,claimAdventure,trackAdventure,publicAdventure} from './lib/adventure.js';
 import {randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual, createHash} from 'node:crypto';
 import {promisify} from 'node:util';
 const scrypt=promisify(scryptCallback);
@@ -108,7 +109,7 @@ function boost(c,id,key){return ABILITY_UPGRADES[id][key].gain*(1-Math.exp(-c.ab
 function awardAbilityXp(p,id,amount){if(!p||!Object.hasOwn(ABILITY_UPGRADES,id)||!Number.isFinite(amount)||amount<=0)return false;const a=p.character.abilityMastery[id];const added=Math.round(amount*100);if(!Number.isSafeInteger(a.xpUnits+added)||added<=0)return false;a.xpUnits+=added;return true;}
 
 function saveCharacters(){fs.mkdirSync(path.dirname(charactersFile),{recursive:true});const temp=charactersFile+'.tmp';fs.writeFileSync(temp,JSON.stringify(characters,null,2));fs.renameSync(temp,charactersFile);}
-function publicCharacter(p){return {gold:p.character.gold,mastery:p.character.mastery,healthLevel:p.character.healthLevel,maxHp:stats(p.character).maxHp,costs:costs(p.character),abilities:abilitySlots(p),loadout:[...p.character.loadout]};}
+function publicCharacter(p){return {gold:p.character.gold,mastery:p.character.mastery,healthLevel:p.character.healthLevel,maxHp:stats(p.character).maxHp,costs:costs(p.character),abilities:abilitySlots(p),loadout:[...p.character.loadout],adventure:publicAdventure(p.character)};}
 // Typed anchors are independent of terrain; wildlife anchors can reuse this geometry.
 const anchorFile=path.join(dataDir,'spawn-anchors.json');
 const defaultAnchor={id:'player-spawn',kind:'player',x:SIZE/2,y:SIZE/2,radius:0,swapRadius:10};
@@ -303,12 +304,22 @@ function assignSlot(c,slot,id){if(!Number.isInteger(slot)||slot<0||slot>=3||(id!
 function attributeValue(c,id,key){const a=ABILITIES[id];if(key==='cooldown')return (a.cooldown(c)/1000).toFixed(3)+'s';if(key==='arc')return round2(a.halfAngle(c)*360/Math.PI)+'°';if(key==='range')return round2(a.range(c)/32)+' tiles';if(key==='speed')return round2(a.speed(c))+' units/s';return String(a.damage(c));}
 function abilitySlots(p){const c=p.character;return c.learnedAbilities.map(id=>{const a=ABILITIES[id],m=masterySummary(c,id);return {id,name:a.name,color:a.color,cooldownMs:a.cooldown(c),remainingMs:Math.max(0,a.cooldown(c)-(Date.now()-(p.lastCast[id]??-Infinity))),...m,upgrades:Object.entries(ABILITY_UPGRADES[id]).map(([key,v])=>({key,label:v.label,rank:m.ranks[key],value:attributeValue(c,id,key)}))};});}
 function sendProgress(p){saveCharacters();io.to(p.id).emit('character',publicCharacter(p));}
+function claimQuestReward(p,id){
+ if(!p)return null;
+ const result=claimAdventure(p.character,id);
+ if(result)sendProgress(p);
+ return result;
+}
+function setTrackedQuest(p,id){
+ if(!p||!trackAdventure(p.character,id))return false;
+ sendProgress(p);return true;
+}
 function damageTarget(owner,target,damage,isNpc,abilityId){
  if(target.hp<=0)return;
  const actual=round2(Math.min(target.hp,damage));if(actual<=0)return;
  target.hp=round2(Math.max(0,target.hp-actual));
  combatEvent('hit',target.x,target.y,actual,target.id);
- if(owner){owner.lastCombat={id:target.id,at:Date.now()};awardAbilityXp(owner,abilityId,actual);if(isNpc&&target.species&&NPC_SPECIES[target.species].behavior==='hostile'&&target.state!=='return'&&!target.targetId&&hostileTargetValid(target,owner,NPC_SPECIES[target.species])){target.targetId=owner.id;target.lastPursuit=Date.now();}}
+ if(owner){owner.lastCombat={id:target.id,at:Date.now()};awardAbilityXp(owner,abilityId,actual);if(isNpc)recordAdventure(owner.character,'damage',abilityId,Math.round(actual*100));if(isNpc&&target.species&&NPC_SPECIES[target.species].behavior==='hostile'&&target.state!=='return'&&!target.targetId&&hostileTargetValid(target,owner,NPC_SPECIES[target.species])){target.targetId=owner.id;target.lastPursuit=Date.now();}}
  if(!isNpc&&owner)target.lastCombat={id:owner.id,at:Date.now()};
  if(target.hp===0){
   combatEvent('death',target.x,target.y,0,target.id);
@@ -316,6 +327,7 @@ function damageTarget(owner,target,damage,isNpc,abilityId){
    const reward=target.species?NPC_SPECIES[target.species].mastery:DUMMY_MASTERY;
    if(owner){
     owner.character.mastery+=reward;
+    if(target.species)recordAdventure(owner.character,'kill',target.species,1);
     const unlocked=target.species==='golem'&&unlockAbility(owner.character,'stone_slam');
     io.to(owner.id).emit('notice',unlocked?`Stone Slam rune discovered! +${reward} General Mastery. Equip at spawn (P).`:`NPC defeated! +${reward} General Mastery`);
    }
@@ -414,7 +426,7 @@ io.on('connection',socket=>{
   }
   // Legacy records lack mastery. Persist both balances together to prevent repeat conversion.
   if(!Object.hasOwn(saved,'mastery')){character.mastery=character.gold;character.gold=0;}
-  initAbilityMastery(character);initLoadout(character);
+  initAbilityMastery(character);initLoadout(character);initAdventure(character);
   const st=stats(character);
   p={id:socket.id,accountId,username:account.username,character,...spawnPosition(),angle:0,color:`hsl(${Math.floor(Math.random()*360)} 75% 58%)`,hp:st.maxHp,lastCast:{},dash:null,slamCast:null,lastCombat:null,input:{x:0,y:0}};
   characters[accountId]=character;
@@ -440,6 +452,15 @@ io.on('connection',socket=>{
  socket.on('input',v=>{if(!p||!v||typeof v!=='object')return;const x=Number(v.x),y=Number(v.y),a=Number(v.angle);if(!Number.isFinite(x)||!Number.isFinite(y)||!Number.isFinite(a))return;p.input={x:clamp(x,-1,1),y:clamp(y,-1,1)};p.angle=a;});
  socket.on('castAbility',v=>{
   const cast=tryCastAbility(p,v);if(cast)socket.emit('abilityCast',cast);
+ });
+ socket.on('claimQuest',v=>{
+  if(!p)return;
+  const result=claimQuestReward(p,v?.id);
+  if(!result){socket.emit('notice','Quest reward is not available.');return;}
+  socket.emit('notice',result.title+' completed! +'+result.reward+' General Mastery');
+ });
+ socket.on('trackQuest',v=>{
+  if(v)setTrackedQuest(p,v.id);
  });
  socket.on('equipAbility',v=>{
   if(!v||!canSwapLoadout(p)){socket.emit('notice','Rune swaps require the spawn ring and no active cast or dash.');return;}
@@ -517,6 +538,7 @@ let previous=Date.now();setInterval(()=>{const now=Date.now(),dt=Math.min((now-p
 io.emit('state',{players:Array.from(players.values(),({id,username,x,y,angle,color,hp,character,slamCast})=>({id,username,x,y,angle,color,hp,maxHp:stats(character).maxHp,slamWindup:slamCast?{range:slamCast.range,remainingMs:Math.max(0,slamCast.until-now)}:null})),projectiles,dummies,wildlife:[...wildlife.values()].map(({id,species,x,y,hp,maxHp,angle,hop,state,attackAngle,attackUntil})=>({id,species,x,y,hp,maxHp,angle,hopping:!!hop,state,attackAngle,windupRemainingMs:state==='windup'?Math.max(0,attackUntil-now):0})),combatEvents:combatEvents.splice(0)});},1000/30);
 if(!anchorCandidates(anchors.player).length)throw Error('No valid player spawn tile; restore or repair terrain before starting.');
 const PORT=Number(process.env.PORT)||3000;server.listen(PORT,'0.0.0.0',()=>console.log(`Prisma 0.2.0 listening on port ${PORT}; save directory: ${dataDir}`));
+
 
 
 

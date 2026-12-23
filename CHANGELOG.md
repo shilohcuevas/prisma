@@ -107,3 +107,9 @@ Version labels below distinguish **released public builds** from experiments. Da
 ## 0.3.0 development — Stage 9E integration checkpoint (unreleased)
 - Added three mixed-species integration tests for independent hostile attacks, multi-target Stone Slam rewards and save persistence, and independent habitat respawns. All 40 automated tests passed. No gameplay changes.
 - Separate local rune acceptance, live mixed-species balancing, production review remain outstanding. Stage 10 Adventure Book design discussion next; no deployment.
+
+
+## 0.3.0 development — Stage 10A Adventure Book (unreleased)
+- Added server-owned, character-persistent quests with parallel objectives in sequential chapters, explicit once-only General Mastery rewards, and optional single-quest tracking.
+- Adventure Book UI with progress, claim and track actions, HUD tracker and configurable J shortcut; existing custom bindings preserved. Five provisional quests exercise NPC combat and existing health progression.
+- Ten new quest tests and one new controls migration test; all 51 automated tests passed. Existing mastery, currencies, rune acquisition, world and account data retained. Local acceptance, expanded content, achievements/discovery journal and final balance pending; no deployment or merge.
