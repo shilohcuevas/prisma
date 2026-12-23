@@ -96,3 +96,10 @@ Version labels below distinguish **released public builds** from experiments. Da
 - Stone Slam unlocks once on first post-update Golem defeat for the final-hit player; no auto-equip or retroactive credit. Existing starter abilities, saved loadouts, and mastery retained. Quest reward integration may replace direct unlock later.
 - Player Stone Slam uses rooted 1.2s cast, 30 damage in 4-tile area, 4s post-impact base recovery, actual-damage mastery, diminishing-return upgrades and shared combat rules. Gold charging ring and rune interface labels added.
 - Eight new automated tests and 22 existing combat tests passed (`node --test tests/stage9-runes.test.js tests/stage9c.test.js tests/stage9d.test.js`); local client, multiplayer and FPS acceptance pending. No physical inventory, save reset, merge or deployment.
+
+
+## 0.3.0 development — camera and configurable controls (unreleased)
+- Space snaps the camera to the player at current zoom, clamped to world bounds.
+- Escape menu Controls & hotkeys: movement (including alternate keys), rune slots (keyboard/mouse), camera, menus, health, diagnostics, editor and terrain shortcuts. Browser-local persistence, conflict rejection, reset defaults and dynamically updated labels. Escape remains a safe fallback.
+- Seven automated controls tests and all 30 previous simulation checks passed (node --test tests/*.test.js); isolated server and static routes verified. Live browser acceptance pending because Chromium executable unavailable.
+- Client-only changes; no save migrations, production deployment or merge.
