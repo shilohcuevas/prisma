@@ -57,6 +57,9 @@ Stage 10A introduces five provisional quests, sequential chapters, character-per
 ### Revisit when
 The developer elects to work on world building, terrain variety, map expansion and exploration together. Until then, keep the existing map and discovery-related code unchanged. Stage 12 (discoverable abilities) can be discussed next; location-dependent rune acquisition remains tied to the deferred discovery infrastructure unless an alternative is approved. Production security, backups and deployment authorization remain outstanding.
 
+## Private time-trial obstacle course
+Developer requested a new early competitive goal before continuing the wider roadmap: private course instances entered through an overworld NPC, using player stats/runes/upgrades, Creative Editor-designed terrain, Dash shortcuts, ordered individual or sequential wave encounters, timed completion and persistent personal best leaderboard. Proposed Stage 10C, currently in design review; implementation details require approval. See ROADMAP.md and GAME_DESIGN.md. The separate World Building & Discovery package remains deferred. No changes to live terrain or character data authorized.
+
 ## Maintenance rule
 When a feature is postponed, add its status, intended behavior, unresolved decisions and reason to revisit. When resuming, review current source code and roadmap before implementation. Keep this file current and reconcile it with the repository ROADMAP.md when practical.
 

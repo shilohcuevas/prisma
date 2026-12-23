@@ -135,3 +135,6 @@ Version labels below distinguish **released public builds** from experiments. Da
 
 ## Development planning — deferred World Building & Discovery session
 - Developer reported the leaderboard looks great and requested deferring Stage 11. Grouped new terrain blocks, additional procedural persistent maps (Stage 5), and discoveries/Discovery Journal (Stage 11) into one dedicated future session. No gameplay or data changes; next proposed discussion is Stage 12.
+
+## Development planning — private obstacle course
+- Developer requested private timed obstacle courses as an early competitive goal, editable by the developer and ranked by persistent personal bests. Verified source checkpoint; recorded proposed Stage 10C design and sequence. No gameplay implementation or deployment.
