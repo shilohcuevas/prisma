@@ -1,4 +1,5 @@
 import express from 'express';
+import {initAchievements,recordAchievementKill,refreshAchievements,publicAchievements} from './lib/achievements.js';
 import {initAdventure,receiveAdventure,recordAdventure,claimAdventure,claimChapterBonus,trackAdventure,publicAdventure} from './lib/adventure.js';
 import {randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual, createHash} from 'node:crypto';
 import {promisify} from 'node:util';
@@ -109,7 +110,7 @@ function boost(c,id,key){return ABILITY_UPGRADES[id][key].gain*(1-Math.exp(-c.ab
 function awardAbilityXp(p,id,amount){if(!p||!Object.hasOwn(ABILITY_UPGRADES,id)||!Number.isFinite(amount)||amount<=0)return false;const a=p.character.abilityMastery[id];const added=Math.round(amount*100);if(!Number.isSafeInteger(a.xpUnits+added)||added<=0)return false;a.xpUnits+=added;return true;}
 
 function saveCharacters(){fs.mkdirSync(path.dirname(charactersFile),{recursive:true});const temp=charactersFile+'.tmp';fs.writeFileSync(temp,JSON.stringify(characters,null,2));fs.renameSync(temp,charactersFile);}
-function publicCharacter(p){return {gold:p.character.gold,mastery:p.character.mastery,healthLevel:p.character.healthLevel,maxHp:stats(p.character).maxHp,costs:costs(p.character),abilities:abilitySlots(p),loadout:[...p.character.loadout],adventure:publicAdventure(p.character)};}
+function publicCharacter(p){return {gold:p.character.gold,mastery:p.character.mastery,healthLevel:p.character.healthLevel,maxHp:stats(p.character).maxHp,costs:costs(p.character),abilities:abilitySlots(p),loadout:[...p.character.loadout],adventure:publicAdventure(p.character),achievements:publicAchievements(p.character,masteryLevel)};}
 // Typed anchors are independent of terrain; wildlife anchors can reuse this geometry.
 const anchorFile=path.join(dataDir,'spawn-anchors.json');
 const defaultAnchor={id:'player-spawn',kind:'player',x:SIZE/2,y:SIZE/2,radius:0,swapRadius:10};
@@ -322,7 +323,7 @@ function assignSlot(c,slot,id){if(!Number.isInteger(slot)||slot<0||slot>=3||(id!
 
 function attributeValue(c,id,key){const a=ABILITIES[id];if(key==='cooldown')return (a.cooldown(c)/1000).toFixed(3)+'s';if(key==='arc')return round2(a.halfAngle(c)*360/Math.PI)+'°';if(key==='range')return round2(a.range(c)/32)+' tiles';if(key==='speed')return round2(a.speed(c))+' units/s';return String(a.damage(c));}
 function abilitySlots(p){const c=p.character;return c.learnedAbilities.map(id=>{const a=ABILITIES[id],m=masterySummary(c,id);return {id,name:a.name,color:a.color,cooldownMs:a.cooldown(c),remainingMs:Math.max(0,a.cooldown(c)-(Date.now()-(p.lastCast[id]??-Infinity))),...m,upgrades:Object.entries(ABILITY_UPGRADES[id]).map(([key,v])=>({key,label:v.label,rank:m.ranks[key],value:attributeValue(c,id,key)}))};});}
-function sendProgress(p){saveCharacters();io.to(p.id).emit('character',publicCharacter(p));}
+function sendProgress(p){refreshAchievements(p.character,masteryLevel);saveCharacters();io.to(p.id).emit('character',publicCharacter(p));}
 function claimQuestReward(p,id){
  if(!p)return null;
  const result=claimAdventure(p.character,id);
@@ -349,7 +350,7 @@ function damageTarget(owner,target,damage,isNpc,abilityId){
    const reward=target.species?NPC_SPECIES[target.species].mastery:DUMMY_MASTERY;
    if(owner){
     owner.character.mastery+=reward;
-    if(target.species)recordAdventure(owner.character,'kill',target.species,1);
+    if(target.species){recordAdventure(owner.character,'kill',target.species,1);recordAchievementKill(owner.character,target.species);}
     const unlocked=target.species==='golem'&&unlockAbility(owner.character,'stone_slam');
     io.to(owner.id).emit('notice',unlocked?`Stone Slam rune discovered! +${reward} General Mastery. Equip at spawn (P).`:`NPC defeated! +${reward} General Mastery`);
    }
@@ -458,7 +459,7 @@ io.on('connection',socket=>{
   }
   // Legacy records lack mastery. Persist both balances together to prevent repeat conversion.
   if(!Object.hasOwn(saved,'mastery')){character.mastery=character.gold;character.gold=0;}
-  initAbilityMastery(character);initLoadout(character);initAdventure(character,existing);
+  initAbilityMastery(character);initLoadout(character);initAdventure(character,existing);initAchievements(character);refreshAchievements(character,masteryLevel);
   const st=stats(character);
   p={id:socket.id,accountId,username:account.username,character,...spawnPosition(),angle:0,color:`hsl(${Math.floor(Math.random()*360)} 75% 58%)`,hp:st.maxHp,lastCast:{},dash:null,slamCast:null,lastCombat:null,input:{x:0,y:0}};
   characters[accountId]=character;

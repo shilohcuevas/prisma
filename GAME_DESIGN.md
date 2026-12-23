@@ -40,6 +40,15 @@ Developer accepted the first Guide onboarding experience as a prototype; later t
 - Book UI: overall claimed-objective progress, collapsible chapters (completed/locked collapsed by default; current open), visible bonus claims, contextual instructions using current settings/loadout where applicable, and temporary completion/unlock notifications. Locked chapters reveal their title, not objectives. Five chapters complete only the current introductory slice, not the final midgame-transition achievement.
 - Achievements remain Stage 10B.3; Discovery Journal remains Stage 11. No deployment or live data edits. All 63 automated tests passed; local GUI, multiplayer, playability and numerical tuning pending.
 
+### Stage 10B.3 — persistent achievements
+Developer indicated readiness to advance from expanded adventure content; no itemized local acceptance report supplied. Achievements are lifetime, finite, automatically earned and independent of Guide/book acquisition, quests, and chapters. Initial catalog follows the approved provisional objectives:
+- Seasoned Hunter: defeat 100 wildlife NPCs (current Bunny, Wolf, Goblin, Stone Golem species).
+- Wolf Hunter: defeat 100 Wolves.
+- Golem Slayer: defeat 100 Stone Golems.
+- Dedicated Practitioner: reach level 10 in any learned Ability Mastery.
+- Rune Collector: own four unique runes, including the three starter runes.
+The server persists uncapped lifetime kills by supported species and total with permanent earned flags; UI progress caps at each target. Counts follow existing wildlife final-hit credit, excluding training dummies, PvP, and repeated processing of defeated NPCs. Future species can extend the catalog/counters. Existing recorded ability levels and learned runes are credited on login; historical kills before this update cannot be inferred and begin at zero. Earned flags are retained if future respec rules change. Achievements are initially commemorative only, no gold, General Mastery or Ability Mastery rewards, claims, buffs, or leaderboard. The existing J book interface has Adventure and Achievements tabs, per-achievement progress, earned status, overall count, and queued temporary unlock notifications alongside quest notifications. Players without the book can view achievements; Adventure remains locked until the Guide gives it. Previous completion flags and saved progression are not reset. Seven new simulation tests; 70 total automated tests passed; local UI and multiplayer acceptance pending. Discovery Journal remains Stage 11. No deployment.
+
 ## World
 One shared persistent world on one authoritative server initially. World generation occurs once; player and administrator changes should persist across sessions and restarts. The world should evolve through gameplay, not periodic wipes.
 

@@ -4,14 +4,14 @@ const mapPanel=document.getElementById('worldMap'),mapCanvas=document.getElement
 const mapCtx=mapCanvas.getContext('2d'),miniCtx=mini.getContext('2d'),mapTerrain=document.createElement('canvas'),mt=mapTerrain.getContext('2d');
 let mapZoom=1,mapX=0,mapY=0,mapDrag=null,lastMapDraw=0;
 const masteryPanel=document.getElementById('masteryPanel'),masteryContent=document.getElementById('masteryContent'),masteryButton=document.getElementById('masteryButton');
-const adventurePanel=document.getElementById('adventurePanel'),adventureButton=document.getElementById('adventureButton'),questTracker=document.getElementById('questTracker');let adventureSignature='';const chapterExpanded=new Map();let questToastTimer=0;
+const adventurePanel=document.getElementById('adventurePanel'),adventureButton=document.getElementById('adventureButton'),questTracker=document.getElementById('questTracker');let adventureSignature='',achievementSignature='',bookTab='adventure';const chapterExpanded=new Map();let questToastTimer=0;const questToastQueue=[];
 const guideDialog=document.getElementById('guideDialog'),guideBubble=document.getElementById('guideBubble'),onboarding=document.getElementById('onboarding');let guide=null,guideRequestUntil=0;
 const hudRoot=document.getElementById('hud'),combatHud=document.getElementById('combatHud'),mapHint=document.getElementById('mapHint'),perfPanel=document.getElementById('perfPanel'),settingsPanel=document.getElementById('settingsPanel');
 const hpFill=document.getElementById('hpFill'),hpText=document.getElementById('hpText'),hpTrack=hpFill.parentElement,hudName=document.getElementById('hudName'),hudMastery=document.getElementById('hudMastery'),hudGold=document.getElementById('hudGold');
 const hudSlots=[0,1,2].map(i=>{const el=document.getElementById('slot'+i);return {el,key:el.querySelector('.key'),name:el.querySelector('.slotName'),symbol:el.querySelector('.symbol'),level:el.querySelector('.level'),cd:el.querySelector('.cooldown'),fill:el.querySelector('.cdFill')};});
 const symbols={magic_bolt:'✦',cleave:'⚔',dash:'➤',stone_slam:'◆'};
 function setText(el,value){value=String(value);if(el.textContent!==value)el.textContent=value;}
-function setHudVisible(visible){hudRoot.hidden=combatHud.hidden=mapHint.hidden=!visible;if(!visible){document.getElementById('questToast').hidden=true;clearTimeout(questToastTimer);perfPanel.hidden=true;questTracker.hidden=true;onboarding.hidden=true;guideBubble.hidden=true;}}
+function setHudVisible(visible){hudRoot.hidden=combatHud.hidden=mapHint.hidden=!visible;if(!visible){clearQuestToasts();perfPanel.hidden=true;questTracker.hidden=true;onboarding.hidden=true;guideBubble.hidden=true;}}
 function refreshHud(){if(!myId||!character)return;const me=players.find(p=>p.id===myId);const max=character.maxHp||100,hp=me?.hp??max;hpFill.style.width=Math.max(0,Math.min(100,hp/max*100))+'%';hpTrack.setAttribute('aria-valuemax',String(max));hpTrack.setAttribute('aria-valuenow',String(hp));setText(hpText,Math.round(hp*100)/100+' / '+max+' HP');setText(hudName,currentAccount?.username||'Character');setText(hudMastery,character.mastery);setText(hudGold,character.gold);setText(status,players.length+' online · '+(inSpawnRing()?'Spawn ring':'Wilderness')+' · '+learnedAbilities.reduce((n,a)=>n+a.points,0)+' ability pts');}
 function refreshSlots(now){for(let i=0;i<3;i++){const a=abilitySlots[i],v=hudSlots[i];const charging=a?.id==='stone_slam'&&players.find(p=>p.id===myId)?.slamWindup;const remaining=a?Math.max(0,a.cooldownMs-(now-(castTimes[i]??-Infinity))):0;v.el.classList.toggle('empty',!a);v.el.classList.toggle('ready',!!a&&remaining===0);v.el.style.setProperty('--slot-accent',a?.color||'#81959e');setText(v.name,a?.name||'Empty');setText(v.symbol,a?symbols[a.id]||'✦':'—');setText(v.level,a?'L'+a.level:'');setText(v.cd,charging?'Charging':a?(remaining>0?(remaining/1000).toFixed(1)+'s':'Ready'):'Unassigned');v.fill.style.width=(a?100*(1-remaining/a.cooldownMs):0)+'%';}}
 function setSettings(open){if(open&&(!guideDialog.hidden||!adventurePanel.hidden||!myId||!mapPanel.hidden||!masteryPanel.hidden||!adminPanel.hidden||editing))return;settingsPanel.hidden=!open;keys.clear();primaryHeld=false;bindingCapture=null;if(open)renderControls();else document.getElementById('bindingStatus').textContent='';}
@@ -68,7 +68,6 @@ document.getElementById('menuLogout').onclick=()=>document.getElementById('logou
 document.getElementById('perfToggle').onchange=e=>setPerf(e.target.checked);
 
 function setAdventure(open){
- if(open&&character?.adventure?.owned===false){notice="Speak with the Guide near spawn to receive your Adventure Book.";noticeUntil=performance.now()+3500;return;}
  if(open&&(!guideDialog.hidden||!myId||!character?.adventure||editing||!mapPanel.hidden||!masteryPanel.hidden||!adminPanel.hidden||!settingsPanel.hidden))return;
  adventurePanel.hidden=!open;keys.clear();primaryHeld=false;if(open)renderAdventure();
 }
@@ -89,10 +88,30 @@ function syncAdventure(){
  }
  if(!adventurePanel.hidden)renderAdventure();
 }
+function syncAchievements(){
+ const data=character?.achievements,next=JSON.stringify(data||null);
+ if(next===achievementSignature)return;
+ const previous=achievementSignature?JSON.parse(achievementSignature):null;
+ achievementSignature=next;
+ if(previous&&data){
+  const prior=new Set(previous.entries.filter(a=>a.earned).map(a=>a.id));
+  const earned=data.entries.filter(a=>a.earned&&!prior.has(a.id));
+  if(earned.length)showQuestToast(earned.length===1?'Achievement unlocked':'Achievements unlocked ('+earned.length+')',earned.map(a=>a.title).join(' · '));
+ }
+ if(!adventurePanel.hidden&&bookTab==='achievements')renderAdventure();
+}
+function clearQuestToasts(){
+ clearTimeout(questToastTimer);questToastTimer=0;questToastQueue.length=0;document.getElementById('questToast').hidden=true;
+}
 function showQuestToast(title,detail){
- const toast=document.getElementById('questToast');
- setText(document.getElementById('questToastTitle'),title);setText(document.getElementById('questToastDetail'),detail);
- toast.hidden=false;clearTimeout(questToastTimer);questToastTimer=setTimeout(()=>{toast.hidden=true;},4500);
+ if(questToastQueue.length<4)questToastQueue.push({title,detail});
+ if(!questToastTimer)nextQuestToast();
+}
+function nextQuestToast(){
+ const toast=document.getElementById('questToast'),next=questToastQueue.shift();
+ if(!next){toast.hidden=true;questToastTimer=0;return;}
+ setText(document.getElementById('questToastTitle'),next.title);setText(document.getElementById('questToastDetail'),next.detail);
+ toast.hidden=false;questToastTimer=setTimeout(nextQuestToast,4500);
 }
 function updateOnboarding(){
  onboarding.hidden=!myId||editing||character?.adventure?.owned!==false;
@@ -125,7 +144,7 @@ socket.on('guideDialogue',d=>{
  document.getElementById(d.owned?'guideClose':'receiveBook').focus();
 });
 socket.on('guideError',msg=>{if(!guideDialog.hidden)setText(document.getElementById('guideInstructions'),msg);});
-socket.on('bookReceived',()=>{closeGuide();setAdventure(true);});
+socket.on('bookReceived',()=>{closeGuide();bookTab='adventure';setAdventure(true);});
 function drawGuide(){
  if(!guide||!myId){guideBubble.hidden=true;return;}
  const {x,y}=guide,sx=(x-camera.x)*zoom,sy=(y-camera.y)*zoom;
@@ -158,9 +177,10 @@ function questHint(q){
  default:return '';
  }
 }
-function renderAdventure(){
+function renderAdventureQuests(){
  const book=character?.adventure,content=document.getElementById('adventureContent');content.replaceChildren();
  if(!book){setText(document.getElementById('adventureSummary'),'Loading…');return;}
+ if(!book.owned){setText(document.getElementById('adventureSummary'),'Adventure Book not received');const bar=document.getElementById('adventureOverall');bar.max=1;bar.value=0;const message=document.createElement('p');message.className='adventureLocked';message.textContent='Speak with the Guide near the player spawn to receive your Adventure Book. You can pursue achievements without it.';content.append(message);return;}
  const quests=book.chapters.flatMap(c=>c.quests),claimed=quests.filter(q=>q.status==='claimed').length;
  const progress=document.getElementById('adventureOverall');progress.max=Math.max(1,quests.length);progress.value=claimed;
  setText(document.getElementById('adventureSummary'),claimed+' / '+quests.length+' objectives claimed'+(book.complete?' · Current adventure complete':''));
@@ -202,6 +222,30 @@ function renderAdventure(){
   content.append(section);
  }
 }
+function renderAchievements(){
+ const data=character?.achievements,content=document.getElementById('adventureContent');content.replaceChildren();
+ const bar=document.getElementById('adventureOverall');bar.max=Math.max(1,data?.total||0);bar.value=data?.earned||0;
+ if(!data){setText(document.getElementById('adventureSummary'),'Loading…');return;}
+ setText(document.getElementById('adventureSummary'),data.earned+' / '+data.total+' achievements earned');
+ for(const item of data.entries){
+  const row=document.createElement('article');row.className='achievementRow'+(item.earned?' earned':'');
+  const icon=document.createElement('span');icon.className='achievementIcon';icon.setAttribute('aria-hidden','true');icon.textContent=item.earned?'✓':'◇';
+  const body=document.createElement('div'),title=document.createElement('h3'),desc=document.createElement('p'),progress=document.createElement('progress');
+  title.textContent=item.title;desc.textContent=item.description;progress.max=item.target;progress.value=item.progress;progress.setAttribute('aria-label',item.title+' progress');
+  body.append(title,desc,progress);
+  const status=document.createElement('span');status.className='achievementStatus';status.textContent=item.earned?'Earned':item.progress+' / '+item.target;
+  row.append(icon,body,status);content.append(row);
+ }
+}
+function renderAdventure(){
+ const isAchievements=bookTab==='achievements';
+ document.getElementById('adventureTab').setAttribute('aria-pressed',String(!isAchievements));
+ document.getElementById('achievementsTab').setAttribute('aria-pressed',String(isAchievements));
+ setText(document.getElementById('bookHint'),isAchievements?'Long-term accomplishments. Progress is automatic, independent of chapters. Achievements are commemorative. You remain vulnerable while reading.':'Complete objectives at your own pace. Claim your rewards to unlock the next chapter. You remain vulnerable while reading.');
+ if(isAchievements)renderAchievements();else renderAdventureQuests();
+}
+document.getElementById('adventureTab').onclick=()=>{bookTab='adventure';renderAdventure();};
+document.getElementById('achievementsTab').onclick=()=>{bookTab='achievements';renderAdventure();};
 adventureButton.onclick=()=>setAdventure(adventurePanel.hidden);
 document.getElementById('adventureClose').onclick=()=>setAdventure(false);
 function setMastery(open){if(open)setSettings(false);if(open&&(!guideDialog.hidden||!adventurePanel.hidden||!myId||editing||!mapPanel.hidden||!adminPanel.hidden))return;masteryPanel.hidden=!open;keys.clear();primaryHeld=false;if(open)renderMastery();}
@@ -246,14 +290,14 @@ adminButton.addEventListener('click',()=>{if(currentAccount?.role!=='admin')retu
 
 async function api(url,body){const r=await fetch(url,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',...(body===undefined?{}:{body:JSON.stringify(body)})});const d=await r.json();if(!r.ok)throw new Error(d.error||'Request failed');return d;}
 function showAccount(account){keys.clear();primaryHeld=false;currentAccount=account;accountName.textContent=account.username;auth.hidden=true;accountBox.hidden=false;mini.hidden=false;setEditing(false);adminButton.hidden=account.role!=='admin';if(account.role!=='admin')closeAdmin();if(!socket.connected)socket.connect();}
-function showLogin(){closeGuide();guide=null;guideRequestUntil=0;setAdventure(false);adventureSignature='';chapterExpanded.clear();document.getElementById('questToast').hidden=true;clearTimeout(questToastTimer);setSettings(false);setHudVisible(false);npcAnchors=[];wildlife=[];playerAnchor=null;spawnZone=null;setMastery(false);setMap(false);mini.hidden=true;keys.clear();primaryHeld=false;currentAccount=null;myId=null;character=null;players=[];socket.disconnect();auth.hidden=false;accountBox.hidden=true;setEditing(false);adminButton.hidden=true;closeAdmin();}
+function showLogin(){closeGuide();guide=null;guideRequestUntil=0;setAdventure(false);adventureSignature='';achievementSignature='';bookTab='adventure';chapterExpanded.clear();clearQuestToasts();setSettings(false);setHudVisible(false);npcAnchors=[];wildlife=[];playerAnchor=null;spawnZone=null;setMastery(false);setMap(false);mini.hidden=true;keys.clear();primaryHeld=false;currentAccount=null;myId=null;character=null;players=[];socket.disconnect();auth.hidden=false;accountBox.hidden=true;setEditing(false);adminButton.hidden=true;closeAdmin();}
 document.getElementById('authForm').addEventListener('submit',async e=>{e.preventDefault();authError.textContent='';try{const d=await api('/api/login',{username:document.getElementById('username').value,password:document.getElementById('password').value});showAccount(d.account);}catch(e){authError.textContent=e.message;}});
 document.getElementById('registerButton').addEventListener('click',async()=>{authError.textContent='';try{const d=await api('/api/register',{username:document.getElementById('username').value,password:document.getElementById('password').value});showAccount(d.account);}catch(e){authError.textContent=e.message;}});
 document.getElementById('renameButton').addEventListener('click',async()=>{const username=prompt('New username (3–20 letters, numbers, underscores):',currentAccount?.username||'');if(username===null)return;try{const d=await api('/api/username',{username});showAccount(d.account);}catch(e){alert(e.message);}});
 document.getElementById('logoutButton').addEventListener('click',async()=>{try{await api('/api/logout',{});}catch(e){alert(e.message);}showLogin();});
 api('/api/me').then(d=>showAccount(d.account)).catch(()=>showLogin());
-socket.on('connect',()=>socket.emit('join'));socket.on('connect_error',e=>{status.textContent=e.message;if(e.message.includes('sign in'))showLogin();});socket.on('disconnect',()=>{closeGuide();guide=null;guideRequestUntil=0;myId=null;setAdventure(false);adventureSignature='';chapterExpanded.clear();document.getElementById('questToast').hidden=true;clearTimeout(questToastTimer);setSettings(false);setMastery(false);setHudVisible(false);});
-socket.on('character',c=>{character=c;syncAbilities(c.abilities);refreshHud();syncAdventure();});
+socket.on('connect',()=>socket.emit('join'));socket.on('connect_error',e=>{status.textContent=e.message;if(e.message.includes('sign in'))showLogin();});socket.on('disconnect',()=>{closeGuide();guide=null;guideRequestUntil=0;myId=null;setAdventure(false);adventureSignature='';achievementSignature='';bookTab='adventure';chapterExpanded.clear();clearQuestToasts();setSettings(false);setMastery(false);setHudVisible(false);});
+socket.on('character',c=>{character=c;syncAbilities(c.abilities);refreshHud();syncAdventure();syncAchievements();});
 socket.on('spawnZone',z=>{spawnZone=z;if(!masteryPanel.hidden)updateSwapAccess();});
 socket.on('playerAnchor',a=>{playerAnchor=a;document.getElementById('spawnRadius').value=a.radius;document.getElementById('swapRadius').value=a.swapRadius;document.getElementById('spawnLocation').textContent='Current spawn: '+a.x+', '+a.y;});
 const spawnPlace=document.getElementById('spawnPlace');
@@ -276,7 +320,7 @@ document.getElementById('npcDelete').onclick=()=>{const a=selectedNpc();if(editi
 
 socket.on('notice',msg=>{notice=msg;noticeUntil=performance.now()+3200;});const colors=['#508b4b','#8b6744','#2877ad','#777b83','#225b31'];let W=innerWidth,H=innerHeight,dpr=1;
 function resize(){W=innerWidth;H=innerHeight;dpr=Math.min(devicePixelRatio||1,2);canvas.width=Math.round(W*dpr);canvas.height=Math.round(H*dpr);canvas.style.width=W+'px';canvas.style.height=H+'px';ctx.setTransform(dpr,0,0,dpr,0,0);}addEventListener('resize',resize);resize();
-fetch('/api/world').then(r=>r.json()).then(data=>{if(world)return;world=data;rebuildMap();camera.x=world.size*TILE/2-W/(2*zoom);camera.y=world.size*TILE/2-H/(2*zoom);}).catch(()=>status.textContent='Could not load world');socket.on('worldSnapshot',data=>{world=data;terrainChunks.clear();rebuildMap();});socket.on('welcome',d=>{myId=d.id;character=d.character;syncAbilities(d.abilities||d.character.abilities);attemptTimes=[];seenEvents.clear();combatFx=[];setHudVisible(true);setPerf(showPerf);refreshHud();refreshSlots(performance.now());syncAdventure();});socket.on('state',d=>{players=d.players;projectiles=d.projectiles;dummies=d.dummies;wildlife=d.wildlife||[];if(!masteryPanel.hidden)updateSwapAccess();for(const ev of d.combatEvents||[]){if(seenEvents.has(ev.id))continue;seenEvents.add(ev.id);combatFx.push({...ev,born:performance.now()});if(ev.target===myId){hitFlashUntil=performance.now()+220;if(ev.type==='death')deathFlashUntil=performance.now()+800;}}if(seenEvents.size>500)seenEvents.clear();refreshHud();updateOnboarding()});
+fetch('/api/world').then(r=>r.json()).then(data=>{if(world)return;world=data;rebuildMap();camera.x=world.size*TILE/2-W/(2*zoom);camera.y=world.size*TILE/2-H/(2*zoom);}).catch(()=>status.textContent='Could not load world');socket.on('worldSnapshot',data=>{world=data;terrainChunks.clear();rebuildMap();});socket.on('welcome',d=>{myId=d.id;character=d.character;syncAbilities(d.abilities||d.character.abilities);attemptTimes=[];seenEvents.clear();combatFx=[];setHudVisible(true);setPerf(showPerf);refreshHud();refreshSlots(performance.now());syncAdventure();syncAchievements();});socket.on('state',d=>{players=d.players;projectiles=d.projectiles;dummies=d.dummies;wildlife=d.wildlife||[];if(!masteryPanel.hidden)updateSwapAccess();for(const ev of d.combatEvents||[]){if(seenEvents.has(ev.id))continue;seenEvents.add(ev.id);combatFx.push({...ev,born:performance.now()});if(ev.target===myId){hitFlashUntil=performance.now()+220;if(ev.type==='death')deathFlashUntil=performance.now()+800;}}if(seenEvents.size>500)seenEvents.clear();refreshHud();updateOnboarding()});
 function recenterCamera(){
  const me=players.find(p=>p.id===myId);if(!me||!world)return;
  Object.assign(camera,centerCameraPosition(me,W,H,zoom,world.size*TILE));
