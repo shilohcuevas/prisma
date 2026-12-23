@@ -144,3 +144,8 @@ Version labels below distinguish **released public builds** from experiments. Da
 - Added dedicated editor-only course map dialog, up to eight persistent named templates, 16–128 square maps, terrain/brush tools, start/finish markers, single enemy encounters and ordered multi-wave arenas.
 - Server validation, separate atomic course storage, explicit save/delete and optimistic revision checking. Preview saved revision privately with first waves, start/finish and arena visualization; no rewards, no timer, no later waves or leaderboard.
 - Six new tests, all 88 automated tests passed. Real Socket.IO permission, revision and course preview smoke passed using temporary saves. Headless browser unavailable (missing executable); local UI/performance acceptance pending. No production deployment.
+
+## 0.3.0 development — Duplicate-session recovery hotfix (unreleased)
+- Developer reported “account already online in another tab” blocking Stage 10C.2 local testing.
+- An authenticated duplicate join now prompts the user to continue in this tab; declining leaves the existing connection untouched. Confirming disconnects the old socket, clears its runtime (including any private preview) and joins using the existing saved character under normal spawn/login rules. The displaced browser returns to sign-in; a revoked session cannot take over. One active player per account remains enforced.
+- Four new automated tests, all 92 passing; live Socket.IO recovery smoke with previous private preview passed. Local browser retest pending; no deployment or save migration.

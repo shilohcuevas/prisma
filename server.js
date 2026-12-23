@@ -546,16 +546,31 @@ function exitPrivateInstance(p,message='Left private trial preview.'){
  if(p.socket){p.socket.join(overworld.room);sendInstanceSnapshot(p,overworld);p.socket.emit('notice',message);}
  return true;
 }
+// Only one connected runtime per account. Replacement requires explicit consent
+// from another authenticated socket for the same account.
+function releaseConnection(p){
+ if(!p||connectedPlayers.get(p.id)!==p)return;
+ if(!inOverworld(p))discardPrivateInstance(p);
+ else if(players.get(p.id)===p)players.delete(p.id);
+ connectedPlayers.delete(p.id);
+}
+function replaceConnection(other){
+ other.socket.emit('sessionReplaced');
+ other.socket.disconnect(true);
+ // The disconnect callback normally performs this cleanup synchronously.
+ releaseConnection(other);
+}
 io.use((socket,next)=>{const account=sessionAccount(socket.request);if(!account)return next(new Error('Please sign in.'));socket.data.accountId=account.id;next();});
 io.on('connection',socket=>{
  let p=null;
  let lastEdit=0;
- socket.on('join',()=>{
+ socket.on('join',v=>{
   if(p)return;
-  const account=accounts[socket.data.accountId];
-  if(!account){socket.disconnect(true);return;}
+  const account=sessionAccount(socket.request);
+  if(!account||account.id!==socket.data.accountId){socket.emit('notice','Please sign in again.');socket.disconnect(true);return;}
   const accountId=account.id;
-  for(const other of connectedPlayers.values())if(other.accountId===accountId){socket.emit('notice','Account already online in another tab.');socket.disconnect(true);return;}
+  const other=[...connectedPlayers.values()].find(other=>other.accountId===accountId);
+  if(other){if(v?.replace!==true){socket.emit('accountInUse');return;}replaceConnection(other);}
   const existing=Object.hasOwn(characters,accountId);
   const saved=characters[accountId]||defaultCharacter();
   const character={...defaultCharacter(),...saved};
@@ -672,7 +687,7 @@ io.on('connection',socket=>{
   const c=p.character;if(masterySummary(c,v.id).points<1){socket.emit('notice','Not enough Ability Mastery points.');return;}
   c.abilityMastery[v.id].ranks[v.key]++;sendProgress(p);
  });
- socket.on('disconnect',()=>{if(p){if(!inOverworld(p))discardPrivateInstance(p);else players.delete(socket.id);connectedPlayers.delete(socket.id);}});
+ socket.on('disconnect',()=>{releaseConnection(p);p=null;});
 });
 function tickContext(ctx,now,dt){for(const p of ctx.players.values()){if(advanceSlam(p,now,ctx)||advanceDash(p,dt,ctx))continue;let {x,y}=p.input;const length=Math.hypot(x,y);if(length>1){x/=length;y/=length;}const tile=ctx.world.tiles[Math.floor(p.y/TILE)]?.[Math.floor(p.x/TILE)];const speed=SPEED*(tile===2?0.45:1);moveAxis(p,'x',x*speed*dt,ctx);moveAxis(p,'y',y*speed*dt,ctx);}tickWildlife(now,dt,ctx);if(!ctx.active)return;const targets=npcList(ctx);for(let i=ctx.projectiles.length-1;i>=0;i--){
  if(!ctx.active)break;const a=ctx.projectiles[i];

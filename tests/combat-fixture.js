@@ -21,12 +21,12 @@ export function fixture(t,{capture=false}={}){
  let clock=10000;const intervals=[];
  class Clock extends Date{static now(){return clock;}}
  const app={use(){},get(){},post(){}};
- const emitted=[];const io={on(){},use(){},emit(){},to(room){return {emit(event,data){if(capture)emitted.push({room,event,data:structuredClone(data)});}};}};
+ const emitted=[],ioHandlers={};let middleware;const io={on(event,fn){ioHandlers[event]=fn;},use(fn){middleware=fn;},emit(){},to(room){return {emit(event,data){if(capture)emitted.push({room,event,data:structuredClone(data)});}};}};
  const context=vm.createContext({...courses,...adventure,...achievements,...leaderboards,structuredClone,console:{log(){}},fs,path,fileURLToPath,randomBytes,randomUUID,scryptCallback:scrypt,promisify,timingSafeEqual,createHash,
   express:Object.assign(()=>app,{static(){},json(){}}),http:{createServer(){return {listen(){}};}},Server:class{constructor(){return io;}},
   process:{env:{PRISMA_DATA_DIR:dir},on(){}},Date:Clock,setInterval(fn){intervals.push(fn);return {unref(){}};},setTimeout(){},clearTimeout(){}});
  vm.runInContext(source.replace(/^import .*;$/gm,'').replace('import.meta.url',JSON.stringify(new URL('../server.js',import.meta.url).href))+
-  '\n globalThis.sim={courseList,getCourse,saveCourse,deleteCourse,overworld,privateInstances,connectedPlayers,createPrivateContext,previewTemplate,enterPrivatePreview,exitPrivateInstance,discardPrivateInstance,canEnterPreview,contextOf,validPosition,accounts,getLeaderboard,players,wildlife,projectiles,world,NPC_SPECIES,advanceHostile,resolveNpcAttack,damageTarget,executeAbility,initAbilityMastery,initLoadout,masteryLevel,sendProgress,validNpcAnchor,removeHabitat,anchors,addHabitat,liveCombatTarget,combatEvents,hitNpcWithProjectile,characters,ABILITIES,assignSlot,unlockAbility,tryCastAbility,canSwapLoadout,claimQuestReward,claimChapterReward,changeRuneLoadout,finishDash,setTrackedQuest,publicCharacter,chooseGuide,canSpeakGuide,grantGuideBook,updateGuide,npcList};',context);
+  '\n globalThis.sim={sessions,digest,courseList,getCourse,saveCourse,deleteCourse,overworld,privateInstances,connectedPlayers,createPrivateContext,previewTemplate,enterPrivatePreview,exitPrivateInstance,discardPrivateInstance,canEnterPreview,contextOf,validPosition,accounts,getLeaderboard,players,wildlife,projectiles,world,NPC_SPECIES,advanceHostile,resolveNpcAttack,damageTarget,executeAbility,initAbilityMastery,initLoadout,masteryLevel,sendProgress,validNpcAnchor,removeHabitat,anchors,addHabitat,liveCombatTarget,combatEvents,hitNpcWithProjectile,characters,ABILITIES,assignSlot,unlockAbility,tryCastAbility,canSwapLoadout,claimQuestReward,claimChapterReward,changeRuneLoadout,finishDash,setTrackedQuest,publicCharacter,chooseGuide,canSpeakGuide,grantGuideBook,updateGuide,npcList};',context);
  const sim=context.sim;
  function player(id,x,y){
   const character={gold:0,mastery:0,damageLevel:0,healthLevel:0,speedLevel:0};sim.initAbilityMastery(character);sim.initLoadout(character);adventure.initAdventure(character);achievements.initAchievements(character);achievements.refreshAchievements(character,sim.masteryLevel);
@@ -38,7 +38,23 @@ export function fixture(t,{capture=false}={}){
  }
  function step(ms=33){clock+=ms;intervals.at(-1)();}
  function run(ms){for(let elapsed=0;elapsed<ms;elapsed+=33)step();}
- return {...sim,readCourses:()=>JSON.parse(fs.readFileSync(path.join(dir,'trial-courses.json'),'utf8')),emitted,player,npc,step,run,now:()=>clock,readCharacters:()=>JSON.parse(fs.readFileSync(path.join(dir,'characters-v2.json'),'utf8'))};
+ function connect(id,accountId,role='player'){
+  sim.accounts[accountId] ||= {id:accountId,username:accountId,role};
+  const token='test-'+id;sim.sessions[sim.digest(token)]={accountId,expires:clock+60000};
+  const handlers={},events=[],rooms=new Set([id]);let active=true;
+  const socket={id,data:{},request:{headers:{cookie:'prisma_session='+token}},events,rooms,
+   on(event,fn){handlers[event]=fn;},emit(event,data){events.push({event,data});},
+   join(r){rooms.add(r);},leave(r){rooms.delete(r);},
+   disconnect(){if(!active)return;active=false;rooms.clear();handlers.disconnect?.('server namespace disconnect');},
+   receive(event,data){if(active)handlers[event]?.(data);},
+   lateDisconnect(){handlers.disconnect?.('transport close');},
+   revoke(){delete sim.sessions[sim.digest(token)];},
+   get active(){return active;}
+  };
+  middleware(socket,error=>{if(error)throw error;ioHandlers.connection(socket);});
+  return socket;
+ }
+ return {...sim,connect,readCourses:()=>JSON.parse(fs.readFileSync(path.join(dir,'trial-courses.json'),'utf8')),emitted,player,npc,step,run,now:()=>clock,readCharacters:()=>JSON.parse(fs.readFileSync(path.join(dir,'characters-v2.json'),'utf8'))};
 }
 
 
