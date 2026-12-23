@@ -7,6 +7,7 @@ import {randomBytes, randomUUID, scrypt, timingSafeEqual, createHash} from 'node
 import {promisify} from 'node:util';
 import * as adventure from '../lib/adventure.js';
 import * as achievements from '../lib/achievements.js';
+import * as leaderboards from '../lib/leaderboards.js';
 
 // Execute the actual server simulation with isolated saves, a controllable clock,
 // and mocked network transport. Browser/input acceptance remains a separate test.
@@ -20,11 +21,11 @@ export function fixture(t){
  class Clock extends Date{static now(){return clock;}}
  const app={use(){},get(){},post(){}};
  const io={on(){},use(){},emit(){},to(){return {emit(){}};}};
- const context=vm.createContext({...adventure,...achievements,console:{log(){}},fs,path,fileURLToPath,randomBytes,randomUUID,scryptCallback:scrypt,promisify,timingSafeEqual,createHash,
+ const context=vm.createContext({...adventure,...achievements,...leaderboards,structuredClone,console:{log(){}},fs,path,fileURLToPath,randomBytes,randomUUID,scryptCallback:scrypt,promisify,timingSafeEqual,createHash,
   express:Object.assign(()=>app,{static(){},json(){}}),http:{createServer(){return {listen(){}};}},Server:class{constructor(){return io;}},
   process:{env:{PRISMA_DATA_DIR:dir},on(){}},Date:Clock,setInterval(fn){intervals.push(fn);return {unref(){}};},setTimeout(){},clearTimeout(){}});
  vm.runInContext(source.replace(/^import .*;$/gm,'').replace('import.meta.url',JSON.stringify(new URL('../server.js',import.meta.url).href))+
-  '\n globalThis.sim={players,wildlife,projectiles,world,NPC_SPECIES,advanceHostile,resolveNpcAttack,damageTarget,executeAbility,initAbilityMastery,initLoadout,masteryLevel,sendProgress,validNpcAnchor,removeHabitat,anchors,addHabitat,liveCombatTarget,combatEvents,hitNpcWithProjectile,characters,ABILITIES,assignSlot,unlockAbility,tryCastAbility,canSwapLoadout,claimQuestReward,claimChapterReward,changeRuneLoadout,finishDash,setTrackedQuest,publicCharacter,chooseGuide,canSpeakGuide,grantGuideBook,updateGuide,npcList};',context);
+  '\n globalThis.sim={accounts,getLeaderboard,players,wildlife,projectiles,world,NPC_SPECIES,advanceHostile,resolveNpcAttack,damageTarget,executeAbility,initAbilityMastery,initLoadout,masteryLevel,sendProgress,validNpcAnchor,removeHabitat,anchors,addHabitat,liveCombatTarget,combatEvents,hitNpcWithProjectile,characters,ABILITIES,assignSlot,unlockAbility,tryCastAbility,canSwapLoadout,claimQuestReward,claimChapterReward,changeRuneLoadout,finishDash,setTrackedQuest,publicCharacter,chooseGuide,canSpeakGuide,grantGuideBook,updateGuide,npcList};',context);
  const sim=context.sim;
  function player(id,x,y){
   const character={gold:0,mastery:0,damageLevel:0,healthLevel:0,speedLevel:0};sim.initAbilityMastery(character);sim.initLoadout(character);adventure.initAdventure(character);achievements.initAchievements(character);achievements.refreshAchievements(character,sim.masteryLevel);

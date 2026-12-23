@@ -1,4 +1,5 @@
 import express from 'express';
+import {LEADERBOARD_METRICS,buildLeaderboard,publicLeaderboard} from './lib/leaderboards.js';
 import {initAchievements,recordAchievementKill,refreshAchievements,publicAchievements} from './lib/achievements.js';
 import {initAdventure,receiveAdventure,recordAdventure,claimAdventure,claimChapterBonus,trackAdventure,publicAdventure} from './lib/adventure.js';
 import {randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual, createHash} from 'node:crypto';
@@ -105,6 +106,24 @@ function initAbilityMastery(c){
   if(spent>masteryLevel(a.xpUnits))throw Error('Ability mastery ranks exceed earned points; restore backup.');
  }
 }
+// Shared per-category five-second cache. No sorting in the simulation loop.
+const leaderboardCache=new Map();
+function getLeaderboard(metric,viewerId,now=Date.now()){
+ if(typeof metric!=='string'||!Object.hasOwn(LEADERBOARD_METRICS,metric))return null;
+ let entry=leaderboardCache.get(metric);
+ if(!entry||now-entry.at>=5000){
+  entry={at:now,snapshot:buildLeaderboard(accounts,characters,metric,masteryLevel)};
+  leaderboardCache.set(metric,entry);
+ }
+ return publicLeaderboard(entry.snapshot,viewerId,entry.at);
+}
+app.get('/api/leaderboards',(req,res)=>{
+ res.setHeader('Cache-Control','no-store');
+ const account=sessionAccount(req);if(!account)return res.status(401).json({error:'Not signed in.'});
+ const result=getLeaderboard(req.query.metric??'kills',account.id);
+ if(!result)return res.status(400).json({error:'Unknown leaderboard category.'});
+ res.json(result);
+});
 function masterySummary(c,id){const a=c.abilityMastery[id],level=masteryLevel(a.xpUnits);return {level,xp:(a.xpUnits-totalXpUnits(level))/100,nextXp:(totalXpUnits(level+1)-totalXpUnits(level))/100,points:level-Object.keys(ABILITY_UPGRADES[id]).reduce((n,k)=>n+a.ranks[k],0),ranks:{...a.ranks}};}
 function boost(c,id,key){return ABILITY_UPGRADES[id][key].gain*(1-Math.exp(-c.abilityMastery[id].ranks[key]/20));}
 function awardAbilityXp(p,id,amount){if(!p||!Object.hasOwn(ABILITY_UPGRADES,id)||!Number.isFinite(amount)||amount<=0)return false;const a=p.character.abilityMastery[id];const added=Math.round(amount*100);if(!Number.isSafeInteger(a.xpUnits+added)||added<=0)return false;a.xpUnits+=added;return true;}

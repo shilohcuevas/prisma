@@ -4,7 +4,9 @@ const mapPanel=document.getElementById('worldMap'),mapCanvas=document.getElement
 const mapCtx=mapCanvas.getContext('2d'),miniCtx=mini.getContext('2d'),mapTerrain=document.createElement('canvas'),mt=mapTerrain.getContext('2d');
 let mapZoom=1,mapX=0,mapY=0,mapDrag=null,lastMapDraw=0;
 const masteryPanel=document.getElementById('masteryPanel'),masteryContent=document.getElementById('masteryContent'),masteryButton=document.getElementById('masteryButton');
-const adventurePanel=document.getElementById('adventurePanel'),adventureButton=document.getElementById('adventureButton'),questTracker=document.getElementById('questTracker');let adventureSignature='',achievementSignature='',bookTab='adventure';const chapterExpanded=new Map();let questToastTimer=0;const questToastQueue=[];
+const adventurePanel=document.getElementById('adventurePanel'),adventureButton=document.getElementById('adventureButton'),questTracker=document.getElementById('questTracker');let adventureSignature='',achievementSignature='',bookTab='adventure';
+const leaderboardOptions=[['kills','Wildlife defeats'],['ability_xp','Ability Mastery XP'],['max_health','Maximum health'],['achievements','Achievements'],['mastery','Unspent General Mastery']];
+let leaderboardMetric='kills',leaderboardData=null,leaderboardLoading=false,leaderboardError='',leaderboardRequest=0;const chapterExpanded=new Map();let questToastTimer=0;const questToastQueue=[];
 const guideDialog=document.getElementById('guideDialog'),guideBubble=document.getElementById('guideBubble'),onboarding=document.getElementById('onboarding');let guide=null,guideRequestUntil=0;
 const hudRoot=document.getElementById('hud'),combatHud=document.getElementById('combatHud'),mapHint=document.getElementById('mapHint'),perfPanel=document.getElementById('perfPanel'),settingsPanel=document.getElementById('settingsPanel');
 const hpFill=document.getElementById('hpFill'),hpText=document.getElementById('hpText'),hpTrack=hpFill.parentElement,hudName=document.getElementById('hudName'),hudMastery=document.getElementById('hudMastery'),hudGold=document.getElementById('hudGold');
@@ -69,7 +71,7 @@ document.getElementById('perfToggle').onchange=e=>setPerf(e.target.checked);
 
 function setAdventure(open){
  if(open&&(!guideDialog.hidden||!myId||!character?.adventure||editing||!mapPanel.hidden||!masteryPanel.hidden||!adminPanel.hidden||!settingsPanel.hidden))return;
- adventurePanel.hidden=!open;keys.clear();primaryHeld=false;if(open)renderAdventure();
+ adventurePanel.hidden=!open;keys.clear();primaryHeld=false;if(open){renderAdventure();if(bookTab==='leaderboards')loadLeaderboard();}
 }
 function syncAdventure(){
  const book=character?.adventure,next=JSON.stringify(book||null);
@@ -86,7 +88,7 @@ function syncAdventure(){
   else if(finished)showQuestToast(finished.title+' complete',unlocked?'Next chapter unlocked: '+unlocked.title:'Chapter bonus ready to claim.');
   else if(ready.length)showQuestToast(ready.length===1?ready[0].title+' — complete':ready.length+' objectives complete','Open Adventure ('+codeLabel(bindings.adventure)+') to claim rewards.');
  }
- if(!adventurePanel.hidden)renderAdventure();
+ if(!adventurePanel.hidden&&bookTab==='adventure')renderAdventure();
 }
 function syncAchievements(){
  const data=character?.achievements,next=JSON.stringify(data||null);
@@ -237,15 +239,65 @@ function renderAchievements(){
   row.append(icon,body,status);content.append(row);
  }
 }
+function resetLeaderboard(){
+ leaderboardRequest++;leaderboardMetric='kills';leaderboardData=null;leaderboardLoading=false;leaderboardError='';
+}
+async function loadLeaderboard(){
+ if(!myId||bookTab!=='leaderboards'||adventurePanel.hidden)return;
+ if(leaderboardLoading)return;
+ const metric=leaderboardMetric,request=++leaderboardRequest;
+ leaderboardLoading=true;leaderboardError='';renderAdventure();
+ try{
+  const response=await fetch('/api/leaderboards?metric='+encodeURIComponent(metric),{cache:'no-store'});
+  const result=await response.json();if(!response.ok)throw Error(result.error||'Could not load rankings.');
+  if(request!==leaderboardRequest)return;
+  leaderboardData=result;
+ }catch(e){if(request!==leaderboardRequest)return;leaderboardError=e.message||'Could not load rankings.';}
+ finally{if(request===leaderboardRequest){leaderboardLoading=false;if(!adventurePanel.hidden&&bookTab==='leaderboards')renderAdventure();}}
+}
+function renderLeaderboards(){
+ const content=document.getElementById('adventureContent');content.replaceChildren();
+ const data=leaderboardData?.metric===leaderboardMetric?leaderboardData:null;
+ setText(document.getElementById('adventureSummary'),data?data.total+' ranked characters · Top 50':'Server rankings');
+ const toolbar=document.createElement('div');toolbar.className='leaderboardToolbar';
+ const select=document.createElement('select');select.setAttribute('aria-label','Leaderboard category');
+ for(const [id,label] of leaderboardOptions){const option=document.createElement('option');option.value=id;option.textContent=label;select.append(option);}
+ select.value=leaderboardMetric;select.onchange=()=>{leaderboardRequest++;leaderboardMetric=select.value;leaderboardData=null;leaderboardLoading=false;leaderboardError='';loadLeaderboard();};
+ const refresh=document.createElement('button');refresh.type='button';refresh.textContent=leaderboardLoading?'Loading…':'Refresh';refresh.disabled=leaderboardLoading;refresh.onclick=loadLeaderboard;
+ toolbar.append(select,refresh);content.append(toolbar);
+ if(leaderboardError){const error=document.createElement('p');error.textContent=leaderboardError;error.setAttribute('role','alert');content.append(error);}
+ if(!data){if(!leaderboardError){const p=document.createElement('p');p.textContent='Loading rankings…';content.append(p);}return;}
+ const desc=document.createElement('p');desc.className='leaderboardDescription';desc.textContent=data.description;content.append(desc);
+ const scoreFormat=new Intl.NumberFormat(undefined,{maximumFractionDigits:data.metric==='ability_xp'?2:0});
+ const table=document.createElement('table');table.className='leaderboardTable';
+ const head=document.createElement('thead'),header=document.createElement('tr');
+ for(const text of ['Rank','Character','Score']){const th=document.createElement('th');th.scope='col';th.textContent=text;header.append(th);}
+ head.append(header);table.append(head);
+ const body=document.createElement('tbody');
+ for(const row of data.rows){
+  const tr=document.createElement('tr');if(row.isYou)tr.className='ownRank';
+  for(const value of [String(row.rank),row.username+(row.isYou?' (you)':''),scoreFormat.format(row.score)]){const cell=document.createElement('td');cell.textContent=value;tr.append(cell);}
+  body.append(tr);
+ }
+ if(!data.rows.length){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=3;td.textContent='No ranked characters yet.';tr.append(td);body.append(tr);}
+ table.append(body);content.append(table);
+ if(data.own&&!data.rows.some(row=>row.isYou)){
+  const own=document.createElement('p');own.className='ownLeaderboard';own.textContent='Your rank: #'+data.own.rank+' · '+scoreFormat.format(data.own.score);content.append(own);
+ }
+ const updated=document.createElement('p');updated.className='leaderboardDescription';updated.textContent='Updated '+new Date(data.asOf).toLocaleTimeString()+' · Refreshes on request.';content.append(updated);
+}
 function renderAdventure(){
- const isAchievements=bookTab==='achievements';
- document.getElementById('adventureTab').setAttribute('aria-pressed',String(!isAchievements));
+ const isAchievements=bookTab==='achievements',isLeaderboard=bookTab==='leaderboards';
+ document.getElementById('adventureTab').setAttribute('aria-pressed',String(bookTab==='adventure'));
  document.getElementById('achievementsTab').setAttribute('aria-pressed',String(isAchievements));
- setText(document.getElementById('bookHint'),isAchievements?'Long-term accomplishments. Progress is automatic, independent of chapters. Achievements are commemorative. You remain vulnerable while reading.':'Complete objectives at your own pace. Claim your rewards to unlock the next chapter. You remain vulnerable while reading.');
- if(isAchievements)renderAchievements();else renderAdventureQuests();
+ document.getElementById('leaderboardsTab').setAttribute('aria-pressed',String(isLeaderboard));
+ document.getElementById('adventureOverall').hidden=isLeaderboard;
+ setText(document.getElementById('bookHint'),isLeaderboard?'Compare server-wide progression, including offline characters. You remain vulnerable while reading.':isAchievements?'Long-term accomplishments. Progress is automatic, independent of chapters. Achievements are commemorative. You remain vulnerable while reading.':'Complete objectives at your own pace. Claim your rewards to unlock the next chapter. You remain vulnerable while reading.');
+ if(isLeaderboard)renderLeaderboards();else if(isAchievements)renderAchievements();else renderAdventureQuests();
 }
 document.getElementById('adventureTab').onclick=()=>{bookTab='adventure';renderAdventure();};
 document.getElementById('achievementsTab').onclick=()=>{bookTab='achievements';renderAdventure();};
+document.getElementById('leaderboardsTab').onclick=()=>{bookTab='leaderboards';renderAdventure();loadLeaderboard();};
 adventureButton.onclick=()=>setAdventure(adventurePanel.hidden);
 document.getElementById('adventureClose').onclick=()=>setAdventure(false);
 function setMastery(open){if(open)setSettings(false);if(open&&(!guideDialog.hidden||!adventurePanel.hidden||!myId||editing||!mapPanel.hidden||!adminPanel.hidden))return;masteryPanel.hidden=!open;keys.clear();primaryHeld=false;if(open)renderMastery();}
@@ -290,13 +342,13 @@ adminButton.addEventListener('click',()=>{if(currentAccount?.role!=='admin')retu
 
 async function api(url,body){const r=await fetch(url,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',...(body===undefined?{}:{body:JSON.stringify(body)})});const d=await r.json();if(!r.ok)throw new Error(d.error||'Request failed');return d;}
 function showAccount(account){keys.clear();primaryHeld=false;currentAccount=account;accountName.textContent=account.username;auth.hidden=true;accountBox.hidden=false;mini.hidden=false;setEditing(false);adminButton.hidden=account.role!=='admin';if(account.role!=='admin')closeAdmin();if(!socket.connected)socket.connect();}
-function showLogin(){closeGuide();guide=null;guideRequestUntil=0;setAdventure(false);adventureSignature='';achievementSignature='';bookTab='adventure';chapterExpanded.clear();clearQuestToasts();setSettings(false);setHudVisible(false);npcAnchors=[];wildlife=[];playerAnchor=null;spawnZone=null;setMastery(false);setMap(false);mini.hidden=true;keys.clear();primaryHeld=false;currentAccount=null;myId=null;character=null;players=[];socket.disconnect();auth.hidden=false;accountBox.hidden=true;setEditing(false);adminButton.hidden=true;closeAdmin();}
+function showLogin(){closeGuide();guide=null;guideRequestUntil=0;setAdventure(false);adventureSignature='';achievementSignature='';bookTab='adventure';resetLeaderboard();chapterExpanded.clear();clearQuestToasts();setSettings(false);setHudVisible(false);npcAnchors=[];wildlife=[];playerAnchor=null;spawnZone=null;setMastery(false);setMap(false);mini.hidden=true;keys.clear();primaryHeld=false;currentAccount=null;myId=null;character=null;players=[];socket.disconnect();auth.hidden=false;accountBox.hidden=true;setEditing(false);adminButton.hidden=true;closeAdmin();}
 document.getElementById('authForm').addEventListener('submit',async e=>{e.preventDefault();authError.textContent='';try{const d=await api('/api/login',{username:document.getElementById('username').value,password:document.getElementById('password').value});showAccount(d.account);}catch(e){authError.textContent=e.message;}});
 document.getElementById('registerButton').addEventListener('click',async()=>{authError.textContent='';try{const d=await api('/api/register',{username:document.getElementById('username').value,password:document.getElementById('password').value});showAccount(d.account);}catch(e){authError.textContent=e.message;}});
 document.getElementById('renameButton').addEventListener('click',async()=>{const username=prompt('New username (3–20 letters, numbers, underscores):',currentAccount?.username||'');if(username===null)return;try{const d=await api('/api/username',{username});showAccount(d.account);}catch(e){alert(e.message);}});
 document.getElementById('logoutButton').addEventListener('click',async()=>{try{await api('/api/logout',{});}catch(e){alert(e.message);}showLogin();});
 api('/api/me').then(d=>showAccount(d.account)).catch(()=>showLogin());
-socket.on('connect',()=>socket.emit('join'));socket.on('connect_error',e=>{status.textContent=e.message;if(e.message.includes('sign in'))showLogin();});socket.on('disconnect',()=>{closeGuide();guide=null;guideRequestUntil=0;myId=null;setAdventure(false);adventureSignature='';achievementSignature='';bookTab='adventure';chapterExpanded.clear();clearQuestToasts();setSettings(false);setMastery(false);setHudVisible(false);});
+socket.on('connect',()=>socket.emit('join'));socket.on('connect_error',e=>{status.textContent=e.message;if(e.message.includes('sign in'))showLogin();});socket.on('disconnect',()=>{closeGuide();guide=null;guideRequestUntil=0;myId=null;setAdventure(false);adventureSignature='';achievementSignature='';bookTab='adventure';resetLeaderboard();chapterExpanded.clear();clearQuestToasts();setSettings(false);setMastery(false);setHudVisible(false);});
 socket.on('character',c=>{character=c;syncAbilities(c.abilities);refreshHud();syncAdventure();syncAchievements();});
 socket.on('spawnZone',z=>{spawnZone=z;if(!masteryPanel.hidden)updateSwapAccess();});
 socket.on('playerAnchor',a=>{playerAnchor=a;document.getElementById('spawnRadius').value=a.radius;document.getElementById('swapRadius').value=a.swapRadius;document.getElementById('spawnLocation').textContent='Current spawn: '+a.x+', '+a.y;});
