@@ -149,3 +149,10 @@ Version labels below distinguish **released public builds** from experiments. Da
 - Developer reported “account already online in another tab” blocking Stage 10C.2 local testing.
 - An authenticated duplicate join now prompts the user to continue in this tab; declining leaves the existing connection untouched. Confirming disconnects the old socket, clears its runtime (including any private preview) and joins using the existing saved character under normal spawn/login rules. The displaced browser returns to sign-in; a revoked session cannot take over. One active player per account remains enforced.
 - Four new automated tests, all 92 passing; live Socket.IO recovery smoke with previous private preview passed. Local browser retest pending; no deployment or save migration.
+
+## 0.3.0 development — Stage 10C.3–10C.4 and course authoring improvements (unreleased)
+- Added Trial Keeper, selectable published courses, authoritative countdown/timer, triggered successive waves, required checkpoint and finish verification, linked gates, course-only Dash gaps and safe landing, retry/abandon/failure cleanup.
+- Explicit publishing pins a saved revision independently from edits; account-keyed persistent personal bests and tied rankings are isolated per published course revision. Practice never ranks. Old records survive republishing/unpublishing.
+- Editor usability: opt-in example (Homeboy's First Trial), duplicate draft, undo/redo, fit map, contextual guidance, hover coordinates, validation, protected tiles, checkpoints/gates and Save & preview. Drafts are not installed into current saves.
+- Corrected mouse-button chord handling to process individual press/release transitions. No main merge, Render deployment or modification of existing saves. Creator final playthrough pending.
+- 103 automated tests passed; real Socket.IO concurrent attempts and complete sample run verified, including server restart and no progression rewards. Headless Chromium verified editor, preview and ranked sprint. Creator local FPS and final experience remain pending.

@@ -14,7 +14,7 @@ test('course validation normalizes fields and preserves sequential waves',()=>{
 });
 test('invalid terrain, markers, overlapping encounter areas and wave spawns rejected',()=>{
  for(const mutate of [
-  c=>c.tiles[0][0]=5,c=>c.start=c.finish,c=>c.tiles[2][2]=3,c=>c.encounters[1].x=8,c=>c.encounters[0].radius=12,
+  c=>c.tiles[0][0]=6,c=>c.start=c.finish,c=>c.tiles[2][2]=3,c=>c.encounters[1].x=8,c=>c.encounters[0].radius=12,
   c=>c.encounters[1].waves[0][1].x=19,c=>c.encounters[1].waves[1][0].species='invalid',c=>c.encounters[1].waves[1][0].x=2,
   c=>c.encounters[0].waves.push([]),c=>c.encounters[1].waves[0]=[],c=>c.tiles[20][19]=2
  ]){const c=sample();mutate(c);assert.throws(()=>validateCourse(c));}

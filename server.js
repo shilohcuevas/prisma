@@ -1,4 +1,5 @@
 import {COURSE_LIMITS,validateCourse,readCourseStore} from './lib/courses.js';
+import {emptyTrialStore,readTrialStore,publishTrial,recordTrial,trialRankings,makeTrial,tileWithin,courseCompleted,publicTrial,MAX_TRIAL_MS} from './lib/trials.js';
 import express from 'express';
 import {LEADERBOARD_METRICS,buildLeaderboard,publicLeaderboard} from './lib/leaderboards.js';
 import {initAchievements,recordAchievementKill,refreshAchievements,publicAchievements} from './lib/achievements.js';
@@ -146,7 +147,7 @@ function spawnZone(){const a=anchors.player;return {...anchorCenter(a),radius:a.
 function canManageAnchors(p){return inOverworld(p)&&['admin','editor'].includes(accounts[p.accountId]?.role);}
 // The prototype Guide is derived from the persistent spawn anchor, not a combat target.
 const GUIDE_RANGE=96;
-let guide=null;
+let guide=null,trialKeeper=null;
 function chooseGuide(){
  const center=anchorCenter(anchors.player),choices=anchorCandidates(anchors.player);
  const base=choices.reduce((best,v)=>!best||npcDistance(v,center)<npcDistance(best,center)?v:best,null);
@@ -157,7 +158,18 @@ function chooseGuide(){
  }
  return null;
 }
-function updateGuide(){const next=chooseGuide();if(guide?.x!==next?.x||guide?.y!==next?.y){guide=next;io.to(overworld.room).emit('guide',guide);}}
+function chooseTrialKeeper(){
+ const base=anchorCenter(anchors.player),choices=anchorCandidates(anchors.player);
+ const spawn=choices.reduce((best,v)=>!best||npcDistance(v,base)<npcDistance(best,base)?v:best,null);
+ if(!spawn)return null;
+ for(const [dx,dy] of [[0,2],[-2,0],[2,0],[0,-2],[1,1],[-1,1],[0,0]]){
+  const x=spawn.x+dx*TILE,y=spawn.y+dy*TILE;
+  if(validPosition(x,y)&&world.tiles[Math.floor(y/TILE)]?.[Math.floor(x/TILE)]!==2&&clearPath(spawn.x,spawn.y,x,y)&&(!guide||npcDistance({x,y},guide)>=48))return {id:'trial-keeper',name:'Trial Keeper',x,y,range:GUIDE_RANGE};
+ }
+ return null;
+}
+function updateGuide(){const next=chooseGuide();if(guide?.x!==next?.x||guide?.y!==next?.y){guide=next;io.to(overworld.room).emit('guide',guide);}const keeper=chooseTrialKeeper();if(trialKeeper?.x!==keeper?.x||trialKeeper?.y!==keeper?.y){trialKeeper=keeper;io.to(overworld.room).emit('trialKeeper',trialKeeper);}}
+function canSpeakTrialKeeper(p){return inOverworld(p)&&p.hp>0&&!!trialKeeper&&npcDistance(p,trialKeeper)<=GUIDE_RANGE&&clearPath(p.x,p.y,trialKeeper.x,trialKeeper.y);}
 function canSpeakGuide(p,id){return inOverworld(p)&&p.hp>0&&!!guide&&id===guide.id&&npcDistance(p,guide)<=GUIDE_RANGE&&clearPath(p.x,p.y,guide.x,guide.y);}
 function grantGuideBook(p,id){
  if(!canSpeakGuide(p,id)||!receiveAdventure(p.character))return false;
@@ -381,7 +393,7 @@ function damageTarget(owner,target,damage,isNpc,abilityId,ctx=contextOf(owner||t
     io.to(owner.id).emit('notice',unlocked?`Stone Slam rune discovered! +${reward} General Mastery. Equip at spawn (P).`:`NPC defeated! +${reward} General Mastery`);
    }
    if(target.species)defeatNpc(target,Date.now(),ctx);else setTimeout(()=>{target.hp=100;},2500);
-  }else if(!ctx.progression){exitPrivateInstance(target,'Defeated — trial preview failed.');return;}else{target.hp=stats(target.character).maxHp;Object.assign(target,spawnPosition());target.input={x:0,y:0};target.dash=null;target.slamCast=null;target.lastCombat=null;target.lifeId=(target.lifeId||0)+1;for(const n of ctx.wildlife.values())if(n.targetId===target.id)returnHostile(n,Date.now());io.to(target.id).emit('notice','Defeated! Respawned at player spawn.');}
+  }else if(!ctx.progression){exitPrivateInstance(target,'Defeated — trial failed.');return;}else{target.hp=stats(target.character).maxHp;Object.assign(target,spawnPosition());target.input={x:0,y:0};target.dash=null;target.slamCast=null;target.lastCombat=null;target.lifeId=(target.lifeId||0)+1;for(const n of ctx.wildlife.values())if(n.targetId===target.id)returnHostile(n,Date.now());io.to(target.id).emit('notice','Defeated! Respawned at player spawn.');}
  }
  if(owner)sendProgress(owner);
 }
@@ -403,7 +415,7 @@ function hitNpcWithProjectile(a,n,now,ctx=overworld){
  combatEvent('reflect',n.x,n.y,0,n.id,ctx);
  damageTarget(owner,n,a.damage,true,a.abilityId,ctx);
 }
-function clearPath(x,y,tx,ty,ctx=overworld){const n=Math.max(1,Math.ceil(Math.hypot(tx-x,ty-y)/8));for(let i=1;i<=n;i++)if(blocked(x+(tx-x)*i/n,y+(ty-y)*i/n,ctx))return false;return true;}
+function clearPath(x,y,tx,ty,ctx=overworld){const n=Math.max(1,Math.ceil(Math.hypot(tx-x,ty-y)/8));for(let i=1;i<=n;i++)if(blocked(x+(tx-x)*i/n,y+(ty-y)*i/n,ctx,true))return false;return true;}
 function liveCombatTarget(p,ctx=contextOf(p)){const v=p.lastCombat;if(!v||Date.now()-v.at>8000)return null;const t=ctx.wildlife.get(v.id)||ctx.dummies.find(d=>d.id===v.id)||ctx.players.get(v.id);return t&&t!==p&&t.hp>0?t:null;}
 function executeAbility(p,id,angle,ctx=contextOf(p)){
  const a=ABILITIES[id],c=p.character,vx=Math.cos(angle),vy=Math.sin(angle),range=a.range(c);
@@ -419,7 +431,9 @@ function executeAbility(p,id,angle,ctx=contextOf(p)){
   p.slamCast={until:Date.now()+STONE_WINDUP_MS,range,damage:a.damage(c)};
  }else if(a.kind==='dash'){
   const target=liveCombatTarget(p,ctx);
-  p.dash={vx,vy,remaining:range,speed:a.speed(c),startX:p.x,startY:p.y,targetId:target?.id,startDistance:target?Math.hypot(p.x-target.x,p.y-target.y):Infinity,startVisible:target?clearPath(p.x,p.y,target.x,target.y,ctx):false};
+  // Only course gaps can be crossed. Plan a safe landing before allowing a dash over a gap.
+  const distance=ctx.course?safeDashDistance(p.x,p.y,vx,vy,range,ctx):range;
+  p.dash={vx,vy,remaining:distance,speed:a.speed(c),startX:p.x,startY:p.y,lastSafeX:p.x,lastSafeY:p.y,targetId:target?.id,startDistance:target?Math.hypot(p.x-target.x,p.y-target.y):Infinity,startVisible:target?clearPath(p.x,p.y,target.x,target.y,ctx):false};
  }
 }
 function advanceSlam(p,now,ctx=contextOf(p)){
@@ -436,6 +450,7 @@ function advanceSlam(p,now,ctx=contextOf(p)){
 }
 function tryCastAbility(p,v,now=Date.now()){
  if(!p||!v||!Number.isInteger(v.slot)||v.slot<0||v.slot>=3||p.hp<=0||p.dash||p.slamCast)return null;
+ if(contextOf(p).trial&&now<contextOf(p).trial.startsAt)return null;
  const angle=v.angle;if(!Number.isFinite(angle)||Math.abs(angle)>100000)return null;
  const id=p.character.loadout[v.slot];if(id===null||!p.character.learnedAbilities.includes(id)||!Object.hasOwn(ABILITIES,id))return null;
  const a=ABILITIES[id],cooldownMs=a.cooldown(p.character);
@@ -452,6 +467,7 @@ function changeRuneLoadout(p,slot,id){
 }
 function finishDash(p,d,ctx=contextOf(p)){
  p.dash=null;
+ if(ctx.course&&!validPosition(p.x,p.y,ctx)&&Number.isFinite(d.lastSafeX)){p.x=d.lastSafeX;p.y=d.lastSafeY;}
  const t=liveCombatTarget(p,ctx);if(!t||t.id!==d.targetId)return;
  const moved=Math.hypot(p.x-d.startX,p.y-d.startY),endDistance=Math.hypot(p.x-t.x,p.y-t.y);
  const near=(d.startVisible&&d.startDistance<=192)||(endDistance<=192&&clearPath(p.x,p.y,t.x,t.y,ctx));
@@ -460,18 +476,42 @@ function finishDash(p,d,ctx=contextOf(p)){
   sendProgress(p);
  }
 }
-function advanceDash(p,dt,ctx=contextOf(p)){const d=p.dash;if(!d)return false;const distance=Math.min(d.remaining,d.speed*dt),n=Math.max(1,Math.ceil(distance/4));for(let i=0;i<n;i++){const x=p.x+d.vx*distance/n,y=p.y+d.vy*distance/n;if(!validPosition(x,y,ctx)){finishDash(p,d,ctx);return true;}p.x=x;p.y=y;}d.remaining-=distance;if(d.remaining<=0.001)finishDash(p,d,ctx);return true;}
+function advanceDash(p,dt,ctx=contextOf(p)){const d=p.dash;if(!d)return false;const distance=Math.min(d.remaining,d.speed*dt),n=Math.max(1,Math.ceil(distance/4));for(let i=0;i<n;i++){const x=p.x+d.vx*distance/n,y=p.y+d.vy*distance/n;if(!validPosition(x,y,ctx,!!ctx.course)){finishDash(p,d,ctx);return true;}p.x=x;p.y=y;if(ctx.course&&validPosition(x,y,ctx)){d.lastSafeX=x;d.lastSafeY=y;}}d.remaining-=distance;if(d.remaining<=0.001)finishDash(p,d,ctx);return true;}
 
 const SPEED = 185;
 const TILE=32;
-function blocked(x,y,ctx=overworld){const tx=Math.floor(x/TILE),ty=Math.floor(y/TILE);return tx<0||ty<0||tx>=ctx.world.size||ty>=ctx.world.size||[3,4].includes(ctx.world.tiles[ty][tx]);}
-function validPosition(x,y,ctx=overworld){const r=10;return !blocked(x-r,y-r,ctx)&&!blocked(x+r,y-r,ctx)&&!blocked(x-r,y+r,ctx)&&!blocked(x+r,y+r,ctx);}
+function blocked(x,y,ctx=overworld,allowGap=false){
+ const tx=Math.floor(x/TILE),ty=Math.floor(y/TILE);
+ if(tx<0||ty<0||tx>=ctx.world.size||ty>=ctx.world.size)return true;
+ const tile=ctx.world.tiles[ty][tx],gate=ctx.gateMap?.get(tx+','+ty);
+ return [3,4].includes(tile)||(!allowGap&&tile===5)||(gate!==undefined&&!ctx.trial?.encounters[gate]?.done);
+}
+function validPosition(x,y,ctx=overworld,allowGap=false){const r=10;return !blocked(x-r,y-r,ctx,allowGap)&&!blocked(x+r,y-r,ctx,allowGap)&&!blocked(x-r,y+r,ctx,allowGap)&&!blocked(x+r,y+r,ctx,allowGap);}
+function safeDashDistance(x,y,vx,vy,range,ctx){
+ const n=Math.max(1,Math.ceil(range/2));let last=0;
+ for(let i=1;i<=n;i++){const d=range*i/n,tx=x+vx*d,ty=y+vy*d;if(!validPosition(tx,ty,ctx,true))break;if(validPosition(tx,ty,ctx))last=d;}
+ return last;
+}
 function moveAxis(p,axis,delta,ctx=contextOf(p)){const next=clamp(p[axis]+delta,12,ctx.world.size*TILE-12);const x=axis==='x'?next:p.x,y=axis==='y'?next:p.y;if(validPosition(x,y,ctx))p[axis]=next;}
 const courseFile=path.join(dataDir,'trial-courses.json');
 let courses=readCourseStore(loadJson(courseFile,{}));
+const trialFile=path.join(dataDir,'trial-ranked.json');
+let trialStore=readTrialStore(loadJson(trialFile,emptyTrialStore()));
+function persistTrialStore(next){saveJson(trialFile,next);trialStore=next;}
+function publishCourse(p,id,revision){
+ const course=getCourse(p,id);if(course.revision!==revision)throw Error('Course changed; reopen it before publishing.');
+ persistTrialStore(publishTrial(trialStore,course));return {id:course.id,revision:course.revision,name:course.name};
+}
+function unpublishCourse(p,id,revision){
+ const course=getCourse(p,id);if(course.revision!==revision)throw Error('Course changed; reopen it.');
+ const published={...trialStore.published};delete published[id];persistTrialStore({...trialStore,published});return true;
+}
+function publicTrialMenu(p){
+ return Object.values(trialStore.published).map(c=>({id:c.id,name:c.name,revision:c.revision,rankings:trialRankings(trialStore,c,accounts,p.accountId)}));
+}
 function courseList(p){
  if(!canManageAnchors(p))throw Error('Creative Editor permission required.');
- return Object.values(courses).map(({id,name,revision,size})=>({id,name,revision,size}));
+ return Object.values(courses).map(({id,name,revision,size})=>({id,name,revision,size,publishedRevision:trialStore.published[id]?.revision??null}));
 }
 function getCourse(p,id){
  if(!canManageAnchors(p))throw Error('Creative Editor permission required.');
@@ -484,12 +524,12 @@ function saveCourse(p,input){
  const existing=input.id?getCourse(p,input.id):null;
  if(existing&&input.revision!==existing.revision)throw Error('Course changed since loading. Reopen it before saving.');
  if(!existing&&Object.keys(courses).length>=COURSE_LIMITS.maxCourses)throw Error('Course limit reached.');
- const id=existing?.id||'course-'+randomUUID(),revision=(existing?.revision||0)+1;
+ const id=existing?.id||'course-'+randomUUID(),revision=(existing?.revision||0)+1;if(!Number.isSafeInteger(revision))throw Error('Course revision limit reached.');
  const saved={...content,id,revision},next={...courses,[id]:saved};
  saveJson(courseFile,next);courses=next;return structuredClone(saved);
 }
 function deleteCourse(p,id,revision){
- const old=getCourse(p,id);if(old.revision!==revision)throw Error('Course changed since loading.');
+ const old=getCourse(p,id);if(old.revision!==revision)throw Error('Course changed since loading.');if(trialStore.published[id])throw Error('Unpublish this course before deleting its draft.');
  const next={...courses};delete next[id];saveJson(courseFile,next);courses=next;return true;
 }
 const MAX_PRIVATE_PREVIEWS=16;
@@ -502,35 +542,76 @@ function previewTemplate(){
  return {size,tiles};
 }
 function createPrivateContext(template){
- if(!template||!Number.isInteger(template.size)||template.size<8||template.size>128||!Array.isArray(template.tiles)||template.tiles.length!==template.size||!template.tiles.every(row=>Array.isArray(row)&&row.length===template.size&&row.every(t=>Number.isInteger(t)&&t>=0&&t<=4)))throw Error('Invalid private map.');
+ if(!template||!Number.isInteger(template.size)||template.size<8||template.size>128||!Array.isArray(template.tiles)||template.tiles.length!==template.size||!template.tiles.every(row=>Array.isArray(row)&&row.length===template.size&&row.every(t=>Number.isInteger(t)&&t>=0&&t<=5)))throw Error('Invalid private map.');
  const id='preview-'+randomUUID();
  return {id,room:'world:'+id,active:true,world:structuredClone(template),players:new Map(),projectiles:[],combatEvents:[],dummies:[],wildlife:new Map(),habitats:new Map(),anchors:{npc:[]},nextCombatEvent:1,nextProjectile:1,npcSerial:0,progression:false};
 }
-function canEnterPreview(p,now=Date.now()){
- return canManageAnchors(p)&&p.hp>0&&!p.dash&&!p.slamCast&&(!p.lastCombat||now-p.lastCombat.at>8000)&&
+function canEnterPrivate(p,now=Date.now()){
+ return inOverworld(p)&&p.hp>0&&!p.dash&&!p.slamCast&&(!p.lastCombat||now-p.lastCombat.at>8000)&&
  !projectiles.some(a=>a.owner===p.id||a.targetId===p.id)&&![...wildlife.values()].some(n=>n.targetId===p.id)&&privateInstances.size<MAX_PRIVATE_PREVIEWS;
 }
+function canEnterPreview(p,now=Date.now()){return canManageAnchors(p)&&canEnterPrivate(p,now);}
 function sendInstanceSnapshot(p,ctx){
  const socket=p.socket;if(!socket)return;
- socket.emit('worldSnapshot',{...ctx.world,instanceId:ctx.id,course:ctx.course?{name:ctx.course.name,start:ctx.course.start,finish:ctx.course.finish,encounters:ctx.course.encounters.map(({kind,x,y,radius})=>({kind,x,y,radius}))}:null});
- socket.emit('guide',ctx.progression?guide:null);
+ socket.emit('worldSnapshot',{...ctx.world,instanceId:ctx.id,course:ctx.course?{name:ctx.course.name,start:ctx.course.start,finish:ctx.course.finish,checkpoints:ctx.course.checkpoints||[],gates:ctx.course.gates||[],encounters:ctx.course.encounters.map(({kind,x,y,radius})=>({kind,x,y,radius}))}:null});
+ socket.emit('guide',ctx.progression?guide:null);socket.emit('trialKeeper',ctx.progression?trialKeeper:null);
  socket.emit('spawnZone',ctx.progression?spawnZone():null);
  if(ctx.progression&&canManageAnchors(p)){socket.emit('playerAnchor',anchors.player);sendNpcAnchors(socket);}
  socket.emit('character',publicCharacter(p));
 }
 function enterPrivatePreview(p,now=Date.now(),course=null){
  if(!canEnterPreview(p,now))return null;
+ return enterPrivateContext(p,now,course,false);
+}
+function enterCourseTrial(p,now,course,ranked){
+ if(!canEnterPrivate(p,now)||(!ranked&&!canManageAnchors(p)))return null;
+ if(ranked&&!canSpeakTrialKeeper(p))return null;
+ return enterPrivateContext(p,now,course,true,ranked);
+}
+function enterPrivateContext(p,now,course,fullTrial=false,ranked=false){
  const ctx=createPrivateContext(course?{size:course.size,tiles:course.tiles}:previewTemplate());
  if(course)ctx.course=structuredClone(course);
+ if(fullTrial){
+  ctx.trial=makeTrial(ctx.course,ranked,now);
+  ctx.gateMap=new Map(ctx.course.gates.map(g=>[g.x+','+g.y,g.encounter]));
+ }
  // Fixed prototype encounters are independent copies. No habitats/respawn loop in preview.
- for(const [species,x,y] of course?course.encounters.flatMap(e=>e.waves[0].map(n=>[n.species,n.x,n.y])):[['bunny',14,32],['wolf',23,32],['goblin',39,32],['golem',52,32]]){
+ for(const [species,x,y] of fullTrial?[]:course?course.encounters.flatMap(e=>e.waves[0].map(n=>[n.species,n.x,n.y])):[['bunny',14,32],['wolf',23,32],['goblin',39,32],['golem',52,32]]){
   if(!spawnNpc({id:'preview-'+species,species,x,y,radius:0},now,ctx))return null;
  }
  p.returnState={x:p.x,y:p.y,hp:p.hp,angle:p.angle,character:p.character,lastCast:{...p.lastCast},lifeId:p.lifeId||0};
  p.character=structuredClone(p.character);p.hp=stats(p.character).maxHp;p.x=(course?course.start.x+.5:8.5)*TILE;p.y=(course?course.start.y+.5:32.5)*TILE;p.angle=0;p.lastCast={};p.input={x:0,y:0};p.dash=null;p.slamCast=null;p.lastCombat=null;p.lifeId=(p.lifeId||0)+1;
  players.delete(p.id);p.instanceContext=ctx;ctx.players.set(p.id,p);privateInstances.set(ctx.id,ctx);
- if(p.socket){p.socket.leave(overworld.room);p.socket.join(ctx.room);sendInstanceSnapshot(p,ctx);p.socket.emit('notice',course?'Course preview — first wave only; no timer or ranking.':'Private trial preview — no progression or ranking.');}
+ if(p.socket){p.socket.leave(overworld.room);p.socket.join(ctx.room);sendInstanceSnapshot(p,ctx);p.socket.emit('notice',fullTrial?(ranked?'Ranked trial — ready!':'Practice trial — no ranked record.'):(course?'Course preview — first wave only; no timer or ranking.':'Private trial preview — no progression or ranking.'));}
  return ctx;
+}
+function advanceCourseObjectives(ctx,now){
+ const t=ctx.trial,p=ctx.players.values().next().value;if(!t||!p||!ctx.active||now<t.startsAt)return;
+ if(now-t.startsAt>MAX_TRIAL_MS){exitPrivateInstance(p,'Trial expired — no ranked record.');return;}
+ ctx.course.checkpoints.forEach((point,i)=>{if(tileWithin(p.x,p.y,point))t.checkpoints[i]=true;});
+ for(let i=0;i<ctx.course.encounters.length;i++){
+  const e=ctx.course.encounters[i],state=t.encounters[i],anchorId='trial-encounter-'+i;
+  if(state.done)continue;
+  if(state.wave<0&&tileWithin(p.x,p.y,e,e.radius)){state.wave=0;state.pending=[...e.waves[0]];}
+  if(state.wave<0)continue;
+  if(!state.pending.length&&![...ctx.wildlife.values()].some(n=>n.anchorId===anchorId)){
+   if(state.wave+1>=e.waves.length){state.done=true;continue;}
+   state.wave++;state.pending=[...e.waves[state.wave]];
+  }
+  state.pending=state.pending.filter(n=>!spawnNpc({id:anchorId,species:n.species,x:n.x,y:n.y,radius:0},now,ctx));
+ }
+ if(!p.dash&&tileWithin(p.x,p.y,ctx.course.finish)&&courseCompleted(t))finishCourseTrial(p,ctx,now);
+}
+function finishCourseTrial(p,ctx,now){
+ if(!ctx.active||!ctx.trial||ctx.trial.result||now<ctx.trial.startsAt||now-ctx.trial.startsAt>MAX_TRIAL_MS||p.dash||!courseCompleted(ctx.trial)||!tileWithin(p.x,p.y,ctx.course.finish)||ctx.players.get(p.id)!==p)return false;
+ const course=ctx.course,t=ctx.trial,ms=Math.max(1,Math.round(now-t.startsAt));let result={name:course.name,id:course.id,revision:course.revision,ms,ranked:t.ranked,saved:false};
+ t.result=true;
+ if(t.ranked)try{
+  const record=recordTrial(trialStore,course,p.accountId,ms);if(record.store!==trialStore)persistTrialStore(record.store);
+  result={...result,saved:true,best:record.best,previous:record.previous,newBest:record.newBest,rankings:trialRankings(trialStore,course,accounts,p.accountId)};
+ }catch(e){console.error('Trial result save failed',e);result.error='Completion could not be saved. Please report this issue.';}
+ exitPrivateInstance(p,'Trial complete!');
+ p.socket?.emit('trialResult',result);return true;
 }
 function discardPrivateInstance(p){
  const ctx=contextOf(p);if(ctx===overworld)return null;
@@ -586,7 +667,7 @@ io.on('connection',socket=>{
   saveCharacters();
   players.set(socket.id,p);connectedPlayers.set(socket.id,p);p.socket=socket;socket.join(overworld.room);
   socket.emit('worldSnapshot',{...world,instanceId:overworld.id});
-  socket.emit('guide',guide);
+  socket.emit('guide',guide);socket.emit('trialKeeper',trialKeeper);
   socket.emit('spawnZone',spawnZone());if(canManageAnchors(p)){socket.emit('playerAnchor',anchors.player);sendNpcAnchors(socket);}
    socket.emit('welcome',{id:socket.id,character:publicCharacter(p),abilities:abilitySlots(p),account:publicAccount(account)});
  });
@@ -602,13 +683,28 @@ io.on('connection',socket=>{
  socket.on('courseGet',courseRequest(v=>getCourse(p,v.id)));
  socket.on('courseSave',courseRequest(v=>saveCourse(p,v),true));
  socket.on('courseDelete',courseRequest(v=>deleteCourse(p,v.id,v.revision),true));
+ socket.on('coursePublish',courseRequest(v=>publishCourse(p,v.id,v.revision),true));
+ socket.on('courseUnpublish',courseRequest(v=>unpublishCourse(p,v.id,v.revision),true));
+ socket.on('trialMenu',courseRequest(()=>{if(!canSpeakTrialKeeper(p))throw Error('Move closer to the Trial Keeper.');return publicTrialMenu(p);}));
+ socket.on('trialStart',courseRequest(v=>{
+  const course=typeof v.id==='string'&&Object.hasOwn(trialStore.published,v.id)?trialStore.published[v.id]:null;
+  if(!course||course.revision!==v.revision)throw Error('Course changed or is not published; reopen the Trial Keeper.');
+  if(!enterCourseTrial(p,Date.now(),course,true))throw Error('Move closer to the Trial Keeper and wait until out of combat.');
+  return true;
+ }));
+ socket.on('trialRestart',courseRequest(()=>{
+  const old=contextOf(p);if(!p||!old.trial)throw Error('No trial in progress.');
+  const course=old.course,ranked=old.trial.ranked;exitPrivateInstance(p,'Restarting trial.');
+  if(ranked&&trialStore.published[course.id]?.revision!==course.revision)throw Error('Course changed; speak to the Trial Keeper.');
+  if(!enterCourseTrial(p,Date.now(),course,ranked))throw Error('Trial unavailable.');return true;
+ }));
  socket.on('coursePreview',courseRequest(v=>{
   const course=getCourse(p,v.id);if(course.revision!==v.revision)throw Error('Course changed; reopen it before previewing.');
-  if(!enterPrivatePreview(p,Date.now(),course))throw Error('Preview unavailable. Wait until out of combat.');
+  if(!enterCourseTrial(p,Date.now(),course,false))throw Error('Preview unavailable. Wait until out of combat.');
   return true;
  }));
  socket.on('enterTrialPreview',()=>{if(!enterPrivatePreview(p))socket.emit('notice','Preview unavailable. Editor permission and no recent combat are required.');});
- socket.on('exitTrialPreview',()=>{if(p)exitPrivateInstance(p);});
+ socket.on('exitTrialPreview',()=>{if(p)exitPrivateInstance(p,'Trial abandoned — no ranked record.');});
  socket.on('editTile',v=>{
   if(!inOverworld(p)||!v||typeof v!=='object')return;
   const account=accounts[p.accountId];
@@ -621,9 +717,9 @@ io.on('connection',socket=>{
   const a=anchors.player;if(Math.abs(x-a.x)<=a.radius&&Math.abs(y-a.y)<=a.radius&&!anchorCandidates(a).length){world.tiles[y][x]=oldTile;socket.emit('notice','Cannot block the last valid player spawn tile.');return;}
   queueWorldSave();
   io.to(overworld.room).emit('tileChanged',{x,y,tile});
-  if(!guide||Math.hypot((x+.5)*TILE-guide.x,(y+.5)*TILE-guide.y)<=TILE*4)updateGuide();
+  if(!guide||!trialKeeper||Math.hypot((x+.5)*TILE-guide.x,(y+.5)*TILE-guide.y)<=TILE*4||Math.hypot((x+.5)*TILE-trialKeeper.x,(y+.5)*TILE-trialKeeper.y)<=TILE*4)updateGuide();
  });
- socket.on('input',v=>{if(!p||!v||typeof v!=='object')return;const x=Number(v.x),y=Number(v.y),a=Number(v.angle);if(!Number.isFinite(x)||!Number.isFinite(y)||!Number.isFinite(a))return;p.input={x:clamp(x,-1,1),y:clamp(y,-1,1)};p.angle=a;});
+ socket.on('input',v=>{if(!p||!v||typeof v!=='object'||contextOf(p).trial&&Date.now()<contextOf(p).trial.startsAt)return;const x=Number(v.x),y=Number(v.y),a=Number(v.angle);if(!Number.isFinite(x)||!Number.isFinite(y)||!Number.isFinite(a))return;p.input={x:clamp(x,-1,1),y:clamp(y,-1,1)};p.angle=a;});
  socket.on('castAbility',v=>{
   const cast=tryCastAbility(p,v);if(cast)socket.emit('abilityCast',cast);
  });
@@ -689,7 +785,7 @@ io.on('connection',socket=>{
  });
  socket.on('disconnect',()=>{releaseConnection(p);p=null;});
 });
-function tickContext(ctx,now,dt){for(const p of ctx.players.values()){if(advanceSlam(p,now,ctx)||advanceDash(p,dt,ctx))continue;let {x,y}=p.input;const length=Math.hypot(x,y);if(length>1){x/=length;y/=length;}const tile=ctx.world.tiles[Math.floor(p.y/TILE)]?.[Math.floor(p.x/TILE)];const speed=SPEED*(tile===2?0.45:1);moveAxis(p,'x',x*speed*dt,ctx);moveAxis(p,'y',y*speed*dt,ctx);}tickWildlife(now,dt,ctx);if(!ctx.active)return;const targets=npcList(ctx);for(let i=ctx.projectiles.length-1;i>=0;i--){
+function tickContext(ctx,now,dt){if(ctx.trial&&now<ctx.trial.startsAt){for(const p of ctx.players.values())p.input={x:0,y:0};emitContextState(ctx,now);return;}for(const p of ctx.players.values()){if(advanceSlam(p,now,ctx)||advanceDash(p,dt,ctx))continue;let {x,y}=p.input;const length=Math.hypot(x,y);if(length>1){x/=length;y/=length;}const tile=ctx.world.tiles[Math.floor(p.y/TILE)]?.[Math.floor(p.x/TILE)];const speed=SPEED*(tile===2?0.45:1);moveAxis(p,'x',x*speed*dt,ctx);moveAxis(p,'y',y*speed*dt,ctx);}tickWildlife(now,dt,ctx);if(!ctx.active)return;const targets=npcList(ctx);for(let i=ctx.projectiles.length-1;i>=0;i--){
  if(!ctx.active)break;const a=ctx.projectiles[i];
  const reflected=a.kind==='reflected',hostile=a.kind==='npc'||reflected;
  if(reflected){
@@ -703,7 +799,7 @@ function tickContext(ctx,now,dt){for(const p of ctx.players.values()){if(advance
  const steps=Math.max(1,Math.ceil(travel/8));
  for(let j=0;j<steps&&!hit;j++){
   if(hostile){a.x+=a.vx/speed*travel/steps;a.y+=a.vy/speed*travel/steps;}else{a.x+=a.vx*dt/steps;a.y+=a.vy*dt/steps;}a.distance+=travel/steps;
-  if(blocked(a.x,a.y,ctx)){hit=true;break;}
+  if(blocked(a.x,a.y,ctx,true)){hit=true;break;}
   if(reflected){
    const target=ctx.players.get(a.targetId);
    if(target&&target.hp>0&&Math.hypot(a.x-target.x,a.y-target.y)<16){target.lastCombat={id:a.owner,at:now};damageTarget(null,target,a.damage,false,null,ctx);hit=true;}
@@ -720,10 +816,13 @@ function tickContext(ctx,now,dt){for(const p of ctx.players.values()){if(advance
  }
  if(hit||a.distance>=a.range-(hostile?1e-8:0))ctx.projectiles.splice(i,1);
 }
-if(ctx.active)io.to(ctx.room).emit('state',{instanceId:ctx.id,players:Array.from(ctx.players.values(),({id,username,x,y,angle,color,hp,character,slamCast})=>({id,username,x,y,angle,color,hp,maxHp:stats(character).maxHp,slamWindup:slamCast?{range:slamCast.range,remainingMs:Math.max(0,slamCast.until-now)}:null})),projectiles:ctx.projectiles,dummies:ctx.dummies,wildlife:[...ctx.wildlife.values()].map(({id,species,x,y,hp,maxHp,angle,hop,state,attackAngle,attackUntil})=>({id,species,x,y,hp,maxHp,angle,hopping:!!hop,state,attackAngle,windupRemainingMs:state==='windup'?Math.max(0,attackUntil-now):0})),combatEvents:ctx.combatEvents.splice(0)});}
+if(ctx.active&&ctx.trial)advanceCourseObjectives(ctx,now);
+ if(ctx.active)emitContextState(ctx,now);
+}
+function emitContextState(ctx,now){io.to(ctx.room).emit('state',{instanceId:ctx.id,trial:publicTrial(ctx,now),players:Array.from(ctx.players.values(),({id,username,x,y,angle,color,hp,character,slamCast})=>({id,username,x,y,angle,color,hp,maxHp:stats(character).maxHp,slamWindup:slamCast?{range:slamCast.range,remainingMs:Math.max(0,slamCast.until-now)}:null})),projectiles:ctx.projectiles,dummies:ctx.dummies,wildlife:[...ctx.wildlife.values()].map(({id,species,x,y,hp,maxHp,angle,hop,state,attackAngle,attackUntil})=>({id,species,x,y,hp,maxHp,angle,hopping:!!hop,state,attackAngle,windupRemainingMs:state==='windup'?Math.max(0,attackUntil-now):0})),combatEvents:ctx.combatEvents.splice(0)});}
 let previous=Date.now();setInterval(()=>{const now=Date.now(),dt=Math.min((now-previous)/1000,0.05);previous=now;tickContext(overworld,now,dt);for(const ctx of privateInstances.values())if(ctx.active)tickContext(ctx,now,dt);},1000/30);
 if(!anchorCandidates(anchors.player).length)throw Error('No valid player spawn tile; restore or repair terrain before starting.');
-guide=chooseGuide();
+guide=chooseGuide();trialKeeper=chooseTrialKeeper();
 const PORT=Number(process.env.PORT)||3000;server.listen(PORT,'0.0.0.0',()=>console.log(`Prisma 0.2.0 listening on port ${PORT}; save directory: ${dataDir}`));
 
 
