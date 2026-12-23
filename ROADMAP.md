@@ -40,7 +40,7 @@
 - [ ] Display player location and current map
 
 ## Stage 5 — Northward expansion
-**Status:** Deferred until gameplay requires more territory; not the next mandatory milestone. See backlog.
+**Status:** Deferred and grouped with Stage 11 in a dedicated World Building & Discovery development session by developer decision December 22, 2026. See backlog.
 - [ ] Map identifiers and equal-sized persistent map storage
 - [ ] Add a map to the north
 - [ ] North/south boundary transitions with brief loading screen
@@ -73,7 +73,7 @@
 
 - [ ] Stage 9 — Expanded NPC combat and behavior.
 - [ ] Stage 10 — Persistent quest book.
-- [ ] Stage 11 — Landmarks and exploration.
+- [ ] Stage 11 — Landmarks and exploration (**deferred; package with Stage 5 and new terrain blocks in a dedicated World Building & Discovery session**).
 - [ ] Stage 12 — Discoverable abilities.
 - [ ] Stage 13 — World boss and cooperative combat rewards.
 - [ ] Stage 14 — Basic inventory, item drops and merchant economy.
@@ -98,17 +98,24 @@ Developer approved placeholder enemy identities and distinct attacks for each co
 - [x] 10B.2: Expanded to five chapters/14 objectives, optional once-only chapter bonuses, collapsible sections, overall progress, contextual hotkey/strategy hints and objective/chapter notification feedback. Existing quest IDs/progress retained; 63 automated tests passed. Developer reported ready to advance (no itemized local acceptance results supplied).
 - [x] 10B.3: Persistent independent achievement framework, five initial commemorative achievements, automatic server-verified unlocks, per-species lifetime kill counters, book tab and notification feedback. 70 total automated tests passed; developer requested a leaderboard follow-up before Stage 11 (no itemized local acceptance report). Discovery Journal remains planned for Stage 11; friendly NPC independent editor placement remains deferred.
 
-- [x] Stage 10 follow-up: Lightweight read-only server leaderboards, requested before Stage 11. Five categories, online/offline saved characters, top 50 plus own rank, competition ties, authenticated cached API, existing J book tab. 76 automated tests passed and isolated API smoke verified; local UI acceptance pending.
+- [x] Stage 10 follow-up: Lightweight read-only server leaderboards, requested before Stage 11. Five categories, online/offline saved characters, top 50 plus own rank, competition ties, authenticated cached API, existing J book tab. 76 automated tests passed and isolated API smoke verified; developer reported that the leaderboards look great (no itemized local acceptance report supplied).
+
+### Dedicated World Building & Discovery session (deferred; Stages 3/5/11)
+Developer requested that these three tasks be packaged together and postponed until a separate development session:
+1. New terrain blocks and Creative Editor palette for building distinct new areas.
+2. Additional procedurally generated, persistent connected maps to provide room for discoveries.
+3. Landmark/discovery creation and the persistent Discovery Journal, including hidden discoveries that are not revealed in advance.
+Preserve the existing original world, edits, characters and progression. The previously agreed northward first expansion remains the baseline; exact map count, block types, discovery mechanics and content require approval when resumed.
 
 ## Deferred
-World expansion (Stage 5), crafting, farming, housing, guild implementation, land claims, siege/raiding, advanced player economy, equipment systems, additional content beyond Adventure Alpha scope, regional server deployments and graphical overhaul. Basic inventory/loot/merchant economy and discoverable abilities are proposed Stages 12–14, no longer indefinite backlog items.
+World Building & Discovery package (Stages 3/5/11), crafting, farming, housing, guild implementation, land claims, siege/raiding, advanced player economy, equipment systems, additional content beyond Adventure Alpha scope, regional server deployments and graphical overhaul. Basic inventory/loot/merchant economy and discoverable abilities are proposed Stages 12–14, no longer indefinite backlog items.
 
 ## Development workflow
 - GitHub is authoritative for committed code and finalized documentation; use `feature/accounts` for the current development checkpoint until a new branch is explicitly selected.
 - At the start of a development session, read this roadmap and [development backlog](PRISMA_DEVELOPMENT_BACKLOG.md), verify the branch and latest commit, and inspect relevant code before proposing changes.
 - Local uncommitted or unpushed changes, test results and Render runtime data are not visible through GitHub; confirm these with the developer as needed.
 - Record decisions and test results in the relevant documentation; distinguish reported local tests from production verification. Do not deploy, merge to main, or modify persistent data without explicit approval.
-- Production security review and deployment remain outstanding. Stages 6–8 core implementation passed all 90 reported local acceptance tests. Active core roadmap locally accepted (Stage 5 intentionally deferred). Next active phase: 0.3.0 Adventure Alpha, Stage 10 leaderboard follow-up implemented; local acceptance pending, then Stage 11 landmarks/exploration. Controls acceptance complete; cumulative 174/174 developer-reported local acceptance tests (158 previous plus 16 controls); separate rune acceptance and live mixed-species playtest not explicitly reported. All 76 automated tests passed, including Stage 9E integration, 10A quest/control tests, 10B.1 Guide tests, 10B.2 expanded quest tests, 10B.3 achievement tests and leaderboard checks. Release-readiness review remains required before any explicitly approved online deployment; developer has expressly declined deployment for now. Balance, acquisition, respec, wildlife refinements, broader accessibility and production review remain open.
+- Production security review and deployment remain outstanding. Stages 6–8 core implementation passed all 90 reported local acceptance tests. Active core roadmap locally accepted (Stage 5 intentionally deferred). Next active phase: 0.3.0 Adventure Alpha, Stage 10 leaderboard follow-up implemented; developer reported favorable local experience, with no itemized local checklist. Stage 11 and new blocks/map expansion deferred as one dedicated session; next proposed milestone for discussion is Stage 12 (discoverable runes), with location-dependent acquisition deferred as appropriate. Controls acceptance complete; cumulative 174/174 developer-reported local acceptance tests (158 previous plus 16 controls); separate rune acceptance and live mixed-species playtest not explicitly reported. All 76 automated tests passed, including Stage 9E integration, 10A quest/control tests, 10B.1 Guide tests, 10B.2 expanded quest tests, 10B.3 achievement tests and leaderboard checks. Release-readiness review remains required before any explicitly approved online deployment; developer has expressly declined deployment for now. Balance, acquisition, respec, wildlife refinements, broader accessibility and production review remain open.
 
 ## Release gate for every feature
 Local behavior correct; no regressions to movement/combat/saves; FPS measured at maximum zoom; multiplayer smoke test; backup and rollback available; documentation and changelog updated.

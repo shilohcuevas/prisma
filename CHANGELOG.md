@@ -132,3 +132,6 @@ Version labels below distinguish **released public builds** from experiments. Da
 ## 0.3.0 development — Stage 10 leaderboard follow-up (unreleased)
 - Developer requested a quick leaderboard addition before Stage 11. Five server-wide ranking categories: wildlife defeats, combined Ability Mastery XP, maximum HP, achievements, unspent General Mastery. Includes offline character records, shared ranks for tied scores, own rank outside top 50, and current usernames.
 - Existing book Leaderboards tab, manual refresh and authenticated read-only API with five-second per-category cache. No progression changes or leaderboard rewards; no new save file. Six new automated tests; all 76 passed. Isolated API checks verified unauthorized 401, invalid category 400, authenticated offline rankings and own rank. Local UI/playability pending; no deployment.
+
+## Development planning — deferred World Building & Discovery session
+- Developer reported the leaderboard looks great and requested deferring Stage 11. Grouped new terrain blocks, additional procedural persistent maps (Stage 5), and discoveries/Discovery Journal (Stage 11) into one dedicated future session. No gameplay or data changes; next proposed discussion is Stage 12.
