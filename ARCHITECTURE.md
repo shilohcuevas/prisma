@@ -1,5 +1,9 @@
 # Prisma — Current Technical Architecture
 
+## Active development addendum — Stage 10C.1 (unreleased)
+The feature/accounts development branch uses authenticated account sessions and durable character/account/anchor saves, unlike the historical release baseline below. Simulation now separates overworld and in-memory private contexts: each has its terrain, players, wildlife, habitats, dummies, projectiles, combat events, local counters and Socket.IO room. A global connected-player registry enforces account uniqueness across contexts. At 30 Hz the server advances the overworld and each active private context independently; clients rebuild terrain and clear transient state on world snapshot transitions and reject mismatched state packets. Overworld-only editing, progression, quest, achievement and rune changes are server-guarded. Private previews clone character stats, suspend overworld participation, and discard temporary state on exit/death/disconnect; original saved character remains authoritative. No new persistence files are introduced. Course templates, authoritative timers, wave scripting and ranked storage are future 10C milestones.
+
+## Historical release baseline
 **Source baseline:** inspected `Prisma-0.1.8-Performance-Alpha.zip` (the release reported deployed). This describes current code, not planned features.
 
 ## Runtime
@@ -22,3 +26,4 @@ Version 0.1.8 caches static terrain in **16 × 16 tile offscreen chunks**, retai
 
 ## Security and scale limitations
 No passwords, sessions, role-based access, anti-abuse rate limits, database, server-side edit authorization, or multi-instance persistence coordination yet. Never treat the browser token as an account credential. These limitations must be addressed before wider public access or creative editing.
+

@@ -133,8 +133,8 @@ Version labels below distinguish **released public builds** from experiments. Da
 - Developer requested a quick leaderboard addition before Stage 11. Five server-wide ranking categories: wildlife defeats, combined Ability Mastery XP, maximum HP, achievements, unspent General Mastery. Includes offline character records, shared ranks for tied scores, own rank outside top 50, and current usernames.
 - Existing book Leaderboards tab, manual refresh and authenticated read-only API with five-second per-category cache. No progression changes or leaderboard rewards; no new save file. Six new automated tests; all 76 passed. Isolated API checks verified unauthorized 401, invalid category 400, authenticated offline rankings and own rank. Local UI/playability pending; no deployment.
 
-## Development planning — deferred World Building & Discovery session
-- Developer reported the leaderboard looks great and requested deferring Stage 11. Grouped new terrain blocks, additional procedural persistent maps (Stage 5), and discoveries/Discovery Journal (Stage 11) into one dedicated future session. No gameplay or data changes; next proposed discussion is Stage 12.
-
-## Development planning — private obstacle course
-- Developer requested private timed obstacle courses as an early competitive goal, editable by the developer and ranked by persistent personal bests. Verified source checkpoint; recorded proposed Stage 10C design and sequence. No gameplay implementation or deployment.
+## 0.3.0 development — Stage 10C.1 private trial foundation (unreleased)
+- Developer approved trial rules: no mastery rewards, death immediately fails, equipped runes locked. Stage 11 exploration deferred as a separate content bundle.
+- World-context isolation for terrain, player and NPC simulation, projectiles, combat events, room-scoped state and overworld edits. Separate global connection registry retains account uniqueness.
+- Editor-only private preview with fixed small map and independent encounters, no rewards/respawns, locked progression, entry restrictions and return/cleanup on exit/death/disconnect. No timer, course template save, entrance NPC or ranked records yet. No persistent save schema changes or production deployment.
+- Six new automated tests (82 total passing), plus real Socket.IO smoke test with two simultaneous editors and one unauthorized player against temporary saves. Developer local browser and performance checks pending.
