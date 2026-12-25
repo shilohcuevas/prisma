@@ -57,6 +57,9 @@ Approved: overworld entrance NPC, private solo course designed in Creative mode,
 
 Adventure development is narrowed to new NPCs with distinct combat mechanics and rune drops/unlocks, alongside small developer-authored biomes in the editor. Formal exploration/Discovery Journal, procedural expansion and dedicated world boss/cooperative rewards remain optional deferred ideas, not prerequisites. Housing/workshops, equipment, land claims, farming, guilds and territorial PvP also remain optional future features. Potions should be the first craftable product; all specific recipes, timing, stacking, skill progression, trade/contract rules and mobile access details require later design and approval. Maintain the established Mastery/gold distinction and preserve persistent data. No current Stage 10C scope changes or deployment authorization.
 
+## 0.3.0 release preparation
+December 25 developer accepted first trial iteration and verified local startup; approved fresh characters/accounts, archive old saves, transfer current local authored world. No Render deployment or main merge yet. Candidate branch release/0.3.0-prep includes version consistency, session/origin hardening, audited dependency updates, full backup/world-only export/verified restore-copy, fresh admin creation. Actual local world package and live backup/restore are outstanding. Preserve published layouts but clear trial records, accounts and character progress. See OPERATIONS.md.
+
 ## Maintenance rule
 When a feature is postponed, add its status, intended behavior, unresolved decisions and reason to revisit. When resuming, review current source code and roadmap before implementation. Keep this file current and reconcile it with the repository ROADMAP.md when practical.
 

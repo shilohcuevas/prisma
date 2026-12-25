@@ -6,6 +6,9 @@ The feature/accounts development branch uses authenticated account sessions and 
 ## Stage 10C.3–10C.4 addendum
 Private contexts now carry a pinned draft or published course, a server-only countdown and objectives, gate tile lookup and independent wave runtime. Course tile 5 is a non-walkable dash gap (not an overworld terrain option). Movement and combat remain server-authoritative. Objective advancement checks actual player position and remaining wave NPCs; no client completion event exists. lib/trials.js validates/publishes immutable snapshots and stores account personal bests in trial-ranked.json using atomic writes. The store is separate from characters, terrain and trial-courses.json; legacy drafts normalize absent checkpoints/gates to empty lists. Current revision records are exposed through a server-validated Keeper interaction. Retired revision records are preserved. public/trial-ui.js renders the Keeper dialog, countdown, objective status and results from server events; public/course-sample.js supplies an opt-in draft template only.
 
+## 0.3.0 release preparation (unreleased)
+Version and deployed commit reported by health endpoint; on Render, cookies use Secure. Session is checked at socket handshake, on each packet and periodically while connected; logout removes the matching runtime. World loading validates the full 256×256 tile grid. Offline tools in lib/alpha-data.js and scripts copy backed-up saves with SHA-256 manifests into new directories only, or export validated independent world/anchors/course layouts and published revisions without account, character or ranked data. No live migration or production deployment performed.
+
 ## Historical release baseline
 **Source baseline:** inspected `Prisma-0.1.8-Performance-Alpha.zip` (the release reported deployed). This describes current code, not planned features.
 

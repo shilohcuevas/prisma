@@ -30,3 +30,14 @@ test('different accounts remain independent and revoked session cannot replace a
  a.receive('join');c.receive('join',{replace:true});assert.equal(f.connectedPlayers.size,2);
  b.receive('join');b.revoke();b.receive('join',{replace:true});assert.equal(b.active,false);assert.ok(a.active);assert.ok(c.active);assert.equal(f.connectedPlayers.size,2);
 });
+
+test('revoked connected socket cannot continue sending commands',t=>{
+ const f=fixture(t),a=f.connect('a','player');a.receive('join');a.revoke();a.receive('input',{x:1,y:0,angle:0});assert.equal(a.active,false);assert.equal(f.players.size,0);
+});
+test('idle revoked session is removed at next periodic session check',t=>{
+ const f=fixture(t),a=f.connect('a','player');a.receive('join');a.revoke();f.step(1001);assert.equal(a.active,false);assert.equal(f.connectedPlayers.size,0);
+});
+test('cross-origin handshake rejected, same-origin allowed',t=>{
+ const f=fixture(t);assert.throws(()=>f.connect('a','player','player',{host:'prisma.local',origin:'https://evil.invalid'}),/Invalid origin/);
+ const b=f.connect('b','player','player',{host:'prisma.local',origin:'https://prisma.local'});b.receive('join');assert.ok(f.players.has('b'));
+});

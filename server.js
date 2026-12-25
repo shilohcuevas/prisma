@@ -1,3 +1,4 @@
+import {validateOverworld} from './lib/alpha-data.js';
 import {COURSE_LIMITS,validateCourse,readCourseStore} from './lib/courses.js';
 import {emptyTrialStore,readTrialStore,publishTrial,recordTrial,trialRankings,makeTrial,tileWithin,courseCompleted,publicTrial,MAX_TRIAL_MS} from './lib/trials.js';
 import express from 'express';
@@ -25,7 +26,9 @@ const accountsFile=path.join(dataDir,'accounts.json');
 const sessionsFile=path.join(dataDir,'sessions.json');
 const SESSION_MS=7*24*60*60*1000;
 const COOKIE='prisma_session';
-const secureCookies=process.env.NODE_ENV==='production';
+const secureCookies=process.env.NODE_ENV==='production'||process.env.RENDER==='true';
+const VERSION='0.3.0';
+const releaseCommit=/^[0-9a-f]{40}$/.test(process.env.RENDER_GIT_COMMIT||'')?process.env.RENDER_GIT_COMMIT:null;
 function loadJson(filename,fallback){try{return JSON.parse(fs.readFileSync(filename,'utf8'));}catch(e){if(e.code!=='ENOENT')throw e;return fallback;}}
 function saveJson(filename,value){fs.mkdirSync(dataDir,{recursive:true});const tmp=filename+'.tmp';fs.writeFileSync(tmp,JSON.stringify(value,null,2),{mode:0o600});fs.renameSync(tmp,filename);}
 let accounts=loadJson(accountsFile,{});
@@ -38,7 +41,7 @@ const digest=t=>createHash('sha256').update(t).digest('hex');
 async function hashPassword(password){const salt=randomBytes(16).toString('hex');const key=await scrypt(password,salt,64);return salt+':'+key.toString('hex');}
 async function checkPassword(password,stored){try{const [salt,hex]=stored.split(':');const expected=Buffer.from(hex,'hex');if(expected.length!==64)return false;const actual=await scrypt(password,salt,64);return timingSafeEqual(expected,actual);}catch{return false;}}
 function parseCookie(header){const item=(header||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(COOKIE+'='));return item?item.slice(COOKIE.length+1):null;}
-function sessionAccount(req){const token=parseCookie(req.headers.cookie);if(!token)return null;const record=sessions[digest(token)];if(!record||record.expires<=Date.now())return null;return accounts[record.accountId]||null;}
+function sessionAccount(req){const token=parseCookie(req.headers.cookie);if(!token)return null;const key=digest(token),record=Object.hasOwn(sessions,key)?sessions[key]:null;if(!record||record.expires<=Date.now())return null;return Object.hasOwn(accounts,record.accountId)?accounts[record.accountId]:null;}
 function cookie(token,maxAge){return `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${secureCookies?'; Secure':''}`;}
 function makeSession(res,id){const token=randomBytes(32).toString('hex');sessions[digest(token)]={accountId:id,expires:Date.now()+SESSION_MS};saveJson(sessionsFile,sessions);res.setHeader('Set-Cookie',cookie(token,SESSION_MS/1000));}
 function publicAccount(a){return {id:a.id,username:a.username,role:a.role};}
@@ -46,11 +49,12 @@ const attemptLog=new Map();
 function rateLimit(req,res,next){const ip=req.ip||req.socket.remoteAddress||'unknown';const now=Date.now();const v=attemptLog.get(ip)||{start:now,count:0};if(now-v.start>15*60*1000){v.start=now;v.count=0;}v.count++;attemptLog.set(ip,v);if(v.count>30)return res.status(429).json({error:'Too many attempts. Try again later.'});next();}
 setInterval(()=>{const now=Date.now();let changed=false;for(const [key,value] of Object.entries(sessions)){if(value.expires<=now){delete sessions[key];changed=true;}}if(changed)saveJson(sessionsFile,sessions);for(const [ip,v] of attemptLog)if(now-v.start>15*60*1000)attemptLog.delete(ip);},60*60*1000).unref();
 app.use(express.json({limit:'4kb'}));
-function sameOrigin(req,res,next){const origin=req.get('origin');if(origin){try{if(new URL(origin).host!==req.get('host'))return res.status(403).json({error:'Invalid origin'});}catch{return res.status(403).json({error:'Invalid origin'});}}else if(req.get('sec-fetch-site')==='cross-site')return res.status(403).json({error:'Invalid request'});next();}
+function allowedOrigin(origin,host,fetchSite){if(fetchSite==='cross-site')return false;if(!origin)return true;try{const url=new URL(origin);return ['http:','https:'].includes(url.protocol)&&url.host===host;}catch{return false;}}
+function sameOrigin(req,res,next){if(!allowedOrigin(req.get('origin'),req.get('host'),req.get('sec-fetch-site')))return res.status(403).json({error:'Invalid origin'});next();}
 app.post('/api/register',sameOrigin,rateLimit,async(req,res)=>{try{const {username,password}=req.body||{};if(!usernameOk(username))return res.status(400).json({error:'Username must be 3–20 letters, numbers or underscores.'});if(!passwordOk(password))return res.status(400).json({error:'Password must be 10–128 characters.'});if(!uniqueName(username))return res.status(409).json({error:'Username already taken.'});const id=randomUUID();const passwordHash=await hashPassword(password);if(!uniqueName(username))return res.status(409).json({error:'Username already taken.'});const role='player';accounts[id]={id,username,passwordHash,role};saveJson(accountsFile,accounts);makeSession(res,id);res.json({account:publicAccount(accounts[id])});}catch(e){console.error('Registration error',e);res.status(500).json({error:'Registration failed.'});}});
 app.post('/api/login',sameOrigin,rateLimit,async(req,res)=>{const {username,password}=req.body||{};if(!usernameOk(username)||typeof password!=='string'||password.length>128)return res.status(401).json({error:'Invalid username or password.'});const account=Object.values(accounts).find(a=>normalized(a.username)===normalized(username));if(!account||!await checkPassword(password,account.passwordHash))return res.status(401).json({error:'Invalid username or password.'});makeSession(res,account.id);res.json({account:publicAccount(account)});});
 app.get('/api/me',(req,res)=>{const a=sessionAccount(req);if(!a)return res.status(401).json({error:'Not signed in.'});res.json({account:publicAccount(a)});});
-app.post('/api/logout',sameOrigin,(req,res)=>{const token=parseCookie(req.headers.cookie);if(token){delete sessions[digest(token)];saveJson(sessionsFile,sessions);}res.setHeader('Set-Cookie',cookie('',0));res.json({ok:true});});
+app.post('/api/logout',sameOrigin,(req,res)=>{const token=parseCookie(req.headers.cookie);if(token){delete sessions[digest(token)];saveJson(sessionsFile,sessions);for(const p of connectedPlayers.values())if(parseCookie(p.socket.request.headers.cookie)===token)p.socket.disconnect(true);}res.setHeader('Set-Cookie',cookie('',0));res.json({ok:true});});
 app.post('/api/username',sameOrigin,rateLimit,(req,res)=>{const a=sessionAccount(req);if(!a)return res.status(401).json({error:'Not signed in.'});const username=req.body?.username;if(!usernameOk(username))return res.status(400).json({error:'Username must be 3–20 letters, numbers or underscores.'});if(!uniqueName(username,a.id))return res.status(409).json({error:'Username already taken.'});a.username=username;saveJson(accountsFile,accounts);for(const player of connectedPlayers.values())if(player.accountId===a.id)player.username=username;res.json({account:publicAccount(a)});});
 // Administrative roles are enforced on the server, never by the browser.
 function requireAdmin(req,res,next){const account=sessionAccount(req);if(!account)return res.status(401).json({error:'Not signed in.'});if(account.role!=='admin')return res.status(403).json({error:'Administrator access required.'});req.adminAccount=account;next();}
@@ -58,7 +62,7 @@ app.get('/api/admin/accounts',requireAdmin,(_req,res)=>{const onlineIds=new Set(
 app.post('/api/admin/role',sameOrigin,rateLimit,requireAdmin,(req,res)=>{
  const {accountId,role}=req.body||{};
  if(typeof accountId!=='string'||!['player','editor'].includes(role))return res.status(400).json({error:'Invalid account or role.'});
- const target=accounts[accountId];
+ const target=Object.hasOwn(accounts,accountId)?accounts[accountId]:null;
  if(!target)return res.status(404).json({error:'Account not found.'});
  if(target.role==='admin')return res.status(403).json({error:'Administrator roles cannot be changed here.'});
  target.role=role;
@@ -71,11 +75,11 @@ function smooth(t){return t*t*(3-2*t)}
 function noise(x,y,scale){const a=Math.floor(x/scale),b=Math.floor(y/scale),u=smooth(x/scale-a),v=smooth(y/scale-b);const m=(i,j)=>hash(i,j);return (m(a,b)*(1-u)+m(a+1,b)*u)*(1-v)+(m(a,b+1)*(1-u)+m(a+1,b+1)*u)*v;}
 function generate(){const tiles=[];for(let y=0;y<SIZE;y++){const row=[];for(let x=0;x<SIZE;x++){const elevation=noise(x,y,48)*0.65+noise(x,y,15)*0.25+noise(x,y,5)*0.1;const trees=noise(x+900,y-300,25);let t=elevation<0.36?2:elevation>0.71?3:trees>0.57&&hash(x,y,4)>0.83?4:hash(x,y,9)>0.9?1:0;const dx=x-SIZE/2,dy=y-SIZE/2;if(dx*dx+dy*dy<100)t=0;row.push(t);}tiles.push(row);}return {size:SIZE,seed:SEED,tiles};}
 let world;
-if(fs.existsSync(file)){world=JSON.parse(fs.readFileSync(file,'utf8'));console.log('Loaded persistent world');}
+if(fs.existsSync(file)){world=validateOverworld(JSON.parse(fs.readFileSync(file,'utf8')));console.log('Loaded persistent world');}
 else{world=generate();fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,JSON.stringify(world));console.log('Generated world once and saved it');}
 app.use(express.static(path.join(root,'public')));
 app.get('/api/world',(req,res)=>res.json(world));
-app.get('/healthz', (_req,res)=>res.json({status:'ok',game:'prisma',version:'0.2.0'}));
+app.get('/healthz', (_req,res)=>res.json({status:'ok',game:'prisma',version:VERSION,commit:releaseCommit}));
 // World edits are authoritative, permission-checked, and persisted on disk.
 let worldSaveTimer=null;
 function queueWorldSave(){if(worldSaveTimer!==null)return;worldSaveTimer=setTimeout(()=>{worldSaveTimer=null;saveJson(file,world);},350);}
@@ -641,10 +645,12 @@ function replaceConnection(other){
  // The disconnect callback normally performs this cleanup synchronously.
  releaseConnection(other);
 }
-io.use((socket,next)=>{const account=sessionAccount(socket.request);if(!account)return next(new Error('Please sign in.'));socket.data.accountId=account.id;next();});
+io.use((socket,next)=>{const h=socket.request.headers;if(!allowedOrigin(h.origin,h.host,h['sec-fetch-site']))return next(new Error('Invalid origin.'));const account=sessionAccount(socket.request);if(!account)return next(new Error('Please sign in.'));socket.data.accountId=account.id;next();});
 io.on('connection',socket=>{
  let p=null;
  let lastEdit=0;
+ // Revocation/expiry must also apply to already-authenticated live sockets.
+ socket.use((_packet,next)=>{if(sessionAccount(socket.request)?.id!==socket.data.accountId){socket.disconnect(true);return;}next();});
  socket.on('join',v=>{
   if(p)return;
   const account=sessionAccount(socket.request);
@@ -820,10 +826,10 @@ if(ctx.active&&ctx.trial)advanceCourseObjectives(ctx,now);
  if(ctx.active)emitContextState(ctx,now);
 }
 function emitContextState(ctx,now){io.to(ctx.room).emit('state',{instanceId:ctx.id,trial:publicTrial(ctx,now),players:Array.from(ctx.players.values(),({id,username,x,y,angle,color,hp,character,slamCast})=>({id,username,x,y,angle,color,hp,maxHp:stats(character).maxHp,slamWindup:slamCast?{range:slamCast.range,remainingMs:Math.max(0,slamCast.until-now)}:null})),projectiles:ctx.projectiles,dummies:ctx.dummies,wildlife:[...ctx.wildlife.values()].map(({id,species,x,y,hp,maxHp,angle,hop,state,attackAngle,attackUntil})=>({id,species,x,y,hp,maxHp,angle,hopping:!!hop,state,attackAngle,windupRemainingMs:state==='windup'?Math.max(0,attackUntil-now):0})),combatEvents:ctx.combatEvents.splice(0)});}
-let previous=Date.now();setInterval(()=>{const now=Date.now(),dt=Math.min((now-previous)/1000,0.05);previous=now;tickContext(overworld,now,dt);for(const ctx of privateInstances.values())if(ctx.active)tickContext(ctx,now,dt);},1000/30);
+let previous=Date.now(),lastSessionCheck=0;setInterval(()=>{const now=Date.now();if(now-lastSessionCheck>=1000){lastSessionCheck=now;for(const p of connectedPlayers.values())if(sessionAccount(p.socket.request)?.id!==p.accountId)p.socket.disconnect(true);}const dt=Math.min((now-previous)/1000,0.05);previous=now;tickContext(overworld,now,dt);for(const ctx of privateInstances.values())if(ctx.active)tickContext(ctx,now,dt);},1000/30);
 if(!anchorCandidates(anchors.player).length)throw Error('No valid player spawn tile; restore or repair terrain before starting.');
 guide=chooseGuide();trialKeeper=chooseTrialKeeper();
-const PORT=Number(process.env.PORT)||3000;server.listen(PORT,'0.0.0.0',()=>console.log(`Prisma 0.2.0 listening on port ${PORT}; save directory: ${dataDir}`));
+const PORT=Number(process.env.PORT)||3000;server.listen(PORT,'0.0.0.0',()=>console.log(`Prisma ${VERSION} listening on port ${PORT}; save directory: ${dataDir}`));
 
 
 

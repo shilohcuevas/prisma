@@ -72,7 +72,7 @@
 **Status:** Development phase authorized December 18, 2026; not a release or deployment authorization. Builds on the locally accepted 0.2.0 Foundations checkpoint `c98a8f6`. Stages 9–15 were proposed milestones; the post-Stage 10 economy-first direction below supersedes the original execution order. Detailed designs and content quantities require developer approval before implementation.
 
 - [ ] Stage 9 — Expanded NPC combat and behavior.
-- [x] Stage 10 — Adventure Book, achievements, rankings and obstacle trial implementation; final creator playthrough pending.
+- [x] Stage 10 — Adventure Book, achievements, rankings and obstacle trial implementation; creator accepted first run December 25; release readiness pending.
 - [ ] Stage 11 — Landmarks and exploration.
 - [ ] Stage 12 — Discoverable abilities.
 - [ ] Stage 13 — World boss and cooperative combat rewards.
@@ -107,6 +107,15 @@ Stage 11 is deferred for a separate session combining additional terrain blocks,
 - [x] 10C.3: Trial Keeper near spawn, private server-timed ranked/practice attempts, countdown, required checkpoints, linked gates, dash gaps with safe landing, triggered sequential waves, locked progression, restart, failure and safe return.
 - [x] 10C.4: Explicit course publishing, immutable published revisions, persistent personal bests and competition rankings, results and leaderboard UI. Creator final playthrough remains pending. See [Stage 10 playtest](STAGE_10_PLAYTEST.md).
 
+## 0.3.0 friends alpha — release preparation (approved December 25, 2026)
+- [x] Homeboy candidate 6858fc0 verified on GitHub; developer reported local startup and first trial accepted.
+- [x] Fresh accounts/characters, archive legacy data, carry current local authored world. No deploy until separate approval.
+- [x] Release-prep branch: consistent version, session revocation/origin hardening, dependency patches, non-overwriting full backup/world export/verified restore-copy, fresh admin tooling, 110 automated tests and disposable network checks.
+- [ ] Verify actual creator local world export; test fresh staging save and chosen published course.
+- [ ] Verify actual Render branch/SHA/config, persistent disk and save path, off-service full backup and test restore of old live data.
+- [ ] Complete creator FPS and multiplayer checks, security/operational review; confirm registration policy and approve exact release commit/merge/deployment.
+- [ ] Live HTTPS smoke, controlled persistence/restart, friends alpha feedback.
+
 ## Post-Stage 10 direction — Economy-first public playtesting
 
 **Decision (developer, December 23, 2026):** Finish Stage 10C before preparing the first official public alpha on Render, initially for friends and playtesting. Deployment is a future intent, not an authorization to merge, deploy, or alter persistent data now. Complete release readiness, backup/restore, security, multiplayer and local acceptance checks first; confirm the release commit and version separately.
@@ -136,7 +145,7 @@ World expansion (Stage 5), farming, housing, guild implementation, land claims, 
 - At the start of a development session, read this roadmap and [development backlog](PRISMA_DEVELOPMENT_BACKLOG.md), verify the branch and latest commit, and inspect relevant code before proposing changes.
 - Local uncommitted or unpushed changes, test results and Render runtime data are not visible through GitHub; confirm these with the developer as needed.
 - Record decisions and test results in the relevant documentation; distinguish reported local tests from production verification. Do not deploy, merge to main, or modify persistent data without explicit approval.
-- Production security review and deployment remain outstanding. Stages 6–8 core implementation passed all 90 reported local acceptance tests. Active core roadmap locally accepted (Stage 5 intentionally deferred). Active phase: 0.3.0 Adventure Alpha, Stage 10C.2–10C.4 implementation complete on the isolated Homeboy development branch; final creator playthrough and release-readiness review pending. Stage 11 is deferred. Controls acceptance complete; cumulative 174/174 developer-reported local acceptance tests (158 previous plus 16 controls); separate rune acceptance and live mixed-species playtest not explicitly reported. All 103 automated tests passed on the Stage 10 completion branch, including Stage 9E integration, 10A quest/control tests, 10B.1 Guide tests, 10B.2 expanded quest tests, 10B.3 achievement tests and leaderboard checks. Release-readiness review remains required before any explicitly approved online deployment; developer has expressly declined deployment for now. Balance, acquisition, respec, wildlife refinements, broader accessibility and production review remain open.
+- Production security review and deployment remain outstanding. Stages 6–8 core implementation passed all 90 reported local acceptance tests. Active core roadmap locally accepted (Stage 5 intentionally deferred). Active phase: 0.3.0 Adventure Alpha, Stage 10C.2–10C.4 implementation complete on the isolated Homeboy development branch; creator accepted first run, local startup verified, release preparation approved December 25; Render readiness pending. Stage 11 is deferred. Controls acceptance complete; cumulative 174/174 developer-reported local acceptance tests (158 previous plus 16 controls); separate rune acceptance and live mixed-species playtest not explicitly reported. All 103 automated tests passed on the Stage 10 completion branch, including Stage 9E integration, 10A quest/control tests, 10B.1 Guide tests, 10B.2 expanded quest tests, 10B.3 achievement tests and leaderboard checks. Release-readiness review remains required before any explicitly approved online deployment; developer approved release preparation only; deployment remains separately gated. Balance, acquisition, respec, wildlife refinements, broader accessibility and production review remain open.
 
 ## Release gate for every feature
 Local behavior correct; no regressions to movement/combat/saves; FPS measured at maximum zoom; multiplayer smoke test; backup and rollback available; documentation and changelog updated.

@@ -156,3 +156,9 @@ Version labels below distinguish **released public builds** from experiments. Da
 - Editor usability: opt-in example (Homeboy's First Trial), duplicate draft, undo/redo, fit map, contextual guidance, hover coordinates, validation, protected tiles, checkpoints/gates and Save & preview. Drafts are not installed into current saves.
 - Corrected mouse-button chord handling to process individual press/release transitions. No main merge, Render deployment or modification of existing saves. Creator final playthrough pending.
 - 103 automated tests passed; real Socket.IO concurrent attempts and complete sample run verified, including server restart and no progression rewards. Headless Chromium verified editor, preview and ranked sprint. Creator local FPS and final experience remain pending.
+
+## 0.3.0 Adventure Alpha — release preparation (unreleased)
+- Developer accepted Homeboy's first trial and local startup, approved fresh characters/accounts, legacy archive, and transfer of current local authored world; no approval to deploy/merge or modify live saves.
+- Version 0.3.0 in package, browser and server health/logs; health reports Render commit SHA when available. Validate overworld terrain before starting, fail closed on malformed save.
+- Live session revocation/expiry checks, logout disconnect, handshake origin check, Secure cookies on Render. Compatible dependency patches: Engine.IO 6.6.13, WebSocket 8.23.4, Socket.IO adapter 2.5.9; npm audit found zero known vulnerabilities at verification.
+- Offline non-overwriting full save backup, world-only export (no accounts/progress/ranked times), SHA-256 manifest, verified restore-copy and first-admin creation. Updated operational runbook, 110 total automated tests and real server smoke checks. Actual creator data, Render configuration, production backup/restore and local performance remain pending.

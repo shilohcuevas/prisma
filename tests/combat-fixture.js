@@ -1,3 +1,4 @@
+import * as alphaData from '../lib/alpha-data.js';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -23,7 +24,7 @@ export function fixture(t,{capture=false}={}){
  class Clock extends Date{static now(){return clock;}}
  const app={use(){},get(){},post(){}};
  const emitted=[],ioHandlers={};let middleware;const io={on(event,fn){ioHandlers[event]=fn;},use(fn){middleware=fn;},emit(){},to(room){return {emit(event,data){if(capture)emitted.push({room,event,data:structuredClone(data)});}};}};
- const context=vm.createContext({...courses,...trials,...adventure,...achievements,...leaderboards,structuredClone,console:{log(){}},fs,path,fileURLToPath,randomBytes,randomUUID,scryptCallback:scrypt,promisify,timingSafeEqual,createHash,
+ const context=vm.createContext({...alphaData,...courses,...trials,...adventure,...achievements,...leaderboards,structuredClone,URL,console:{log(){}},fs,path,fileURLToPath,randomBytes,randomUUID,scryptCallback:scrypt,promisify,timingSafeEqual,createHash,
   express:Object.assign(()=>app,{static(){},json(){}}),http:{createServer(){return {listen(){}};}},Server:class{constructor(){return io;}},
   process:{env:{PRISMA_DATA_DIR:dir},on(){}},Date:Clock,setInterval(fn){intervals.push(fn);return {unref(){}};},setTimeout(){},clearTimeout(){}});
  vm.runInContext(source.replace(/^import .*;$/gm,'').replace('import.meta.url',JSON.stringify(new URL('../server.js',import.meta.url).href))+
@@ -39,15 +40,15 @@ export function fixture(t,{capture=false}={}){
  }
  function step(ms=33){clock+=ms;intervals.at(-1)();}
  function run(ms){for(let elapsed=0;elapsed<ms;elapsed+=33)step();}
- function connect(id,accountId,role='player'){
+ function connect(id,accountId,role='player',headers={}){
   sim.accounts[accountId] ||= {id:accountId,username:accountId,role};
   const token='test-'+id;sim.sessions[sim.digest(token)]={accountId,expires:clock+60000};
-  const handlers={},events=[],rooms=new Set([id]);let active=true;
-  const socket={id,data:{},request:{headers:{cookie:'prisma_session='+token}},events,rooms,
-   on(event,fn){handlers[event]=fn;},emit(event,data){events.push({event,data});},
+  const handlers={},events=[],rooms=new Set([id]);let active=true,packetMiddleware;
+  const socket={id,data:{},request:{headers:{cookie:'prisma_session='+token,...headers}},events,rooms,
+   on(event,fn){handlers[event]=fn;},use(fn){packetMiddleware=fn;},emit(event,data){events.push({event,data});},
    join(r){rooms.add(r);},leave(r){rooms.delete(r);},
    disconnect(){if(!active)return;active=false;rooms.clear();handlers.disconnect?.('server namespace disconnect');},
-   receive(event,data){if(active)handlers[event]?.(data);},
+   receive(event,data){if(active)packetMiddleware([event,data],()=>handlers[event]?.(data));},
    lateDisconnect(){handlers.disconnect?.('transport close');},
    revoke(){delete sim.sessions[sim.digest(token)];},
    get active(){return active;}
